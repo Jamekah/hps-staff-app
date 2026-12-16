@@ -77,6 +77,37 @@
             @endforelse
         </div>
 
+        <div class="hps-panel">
+            <div class="hps-panel-head">
+                <h3 class="text-sm font-bold tracking-tight text-ink">Campaigns</h3>
+                @if ($editable)
+                    <a href="{{ route('testing.campaigns.create', ['team' => $team->id]) }}" wire:navigate
+                        class="inline-flex min-h-11 items-center text-[11px] font-semibold uppercase tracking-label text-ink-700 transition hover:text-ink sm:min-h-0">
+                        + New campaign
+                    </a>
+                @else
+                    <span class="hps-label">{{ $campaigns->count() }}</span>
+                @endif
+            </div>
+
+            @forelse ($campaigns as $campaign)
+                <a wire:key="campaign-{{ $campaign->id }}" href="{{ route('testing.campaigns.show', $campaign) }}" wire:navigate
+                    class="hps-row flex min-h-11 items-center justify-between gap-3 p-3.5 transition first:border-t-0 hover:bg-ink-100">
+                    <span class="min-w-0">
+                        <span class="block truncate text-[13px] font-semibold text-ink">{{ $campaign->name }}</span>
+                        <span class="block truncate text-xs text-ink-600">
+                            {{ $campaign->tests_count }} {{ Str::plural('test', $campaign->tests_count) }} · {{ $campaign->sessions_count }} {{ Str::plural('session', $campaign->sessions_count) }}
+                        </span>
+                    </span>
+                    @unless ($campaign->isActive())
+                        <span class="shrink-0 rounded-sm border border-ink-400 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-label text-ink-700">Closed</span>
+                    @endunless
+                </a>
+            @empty
+                <p class="p-6 text-center text-sm text-ink-600">No campaigns for this team yet.</p>
+            @endforelse
+        </div>
+
         @if ($editable)
             <div class="space-y-2 sm:hidden">
                 <x-primary-button wire:click="openAddSheet('new')" type="button" class="w-full justify-start py-4">+ Add athletes</x-primary-button>

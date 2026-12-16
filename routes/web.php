@@ -10,6 +10,11 @@ use App\Livewire\Clinic\MyAppointments;
 use App\Livewire\Documents\SharedFolder;
 use App\Livewire\Gym\GymSchedulePage;
 use App\Livewire\Notifications\NotificationsPage;
+use App\Livewire\Testing\CampaignForm;
+use App\Livewire\Testing\CampaignPage;
+use App\Livewire\Testing\CampaignsPage;
+use App\Livewire\Testing\SessionPage;
+use App\Livewire\Testing\SessionResultsPage;
 use App\Livewire\Testing\TeamPage;
 use App\Livewire\Testing\TeamsPage;
 use App\Livewire\Testing\TestersPage;
@@ -59,7 +64,13 @@ Route::middleware('auth')->group(function () {
     // super admin; staff without can_test get a 403 on every route, PDFs included later.
     // Campaigns become the landing tab in step 3.
     Route::middleware('can:use-testing')->prefix('testing')->name('testing.')->group(function () {
-        Route::redirect('/', '/testing/teams')->name('index');
+        Route::redirect('/', '/testing/campaigns')->name('index');
+    Route::get('campaigns', CampaignsPage::class)->name('campaigns');
+    Route::get('campaigns/new', CampaignForm::class)->name('campaigns.create');
+    Route::get('campaigns/{campaign}', CampaignPage::class)->whereNumber('campaign')->name('campaigns.show');
+    Route::get('campaigns/{campaign}/edit', CampaignForm::class)->whereNumber('campaign')->name('campaigns.edit');
+    Route::get('campaigns/{campaign}/sessions/{session}', SessionPage::class)->whereNumber(['campaign', 'session'])->name('sessions.show');
+    Route::get('campaigns/{campaign}/sessions/{session}/results', SessionResultsPage::class)->whereNumber(['campaign', 'session'])->name('sessions.results');
 
         Route::get('teams', TeamsPage::class)->name('teams');
         Route::get('teams/{team}', TeamPage::class)->whereNumber('team')->name('teams.show');

@@ -14,7 +14,8 @@ enum SessionStatus: string
     public function label(): string
     {
         return match ($this) {
-            self::Open => __('Open'),
+            // Not "Open": that word is the Hub's adult age group, which HPS never shows.
+            self::Open => __('In progress'),
             self::Finalised => __('Finalised'),
         };
     }

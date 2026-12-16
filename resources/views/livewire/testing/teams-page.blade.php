@@ -14,7 +14,7 @@
 
         <x-flash />
 
-        @include('livewire.testing.partials.tabs')
+        @include('livewire.testing.partials.tabs', ['current' => 'teams'])
 
         <div class="hps-panel">
             <div class="hps-panel-head">

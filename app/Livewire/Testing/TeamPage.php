@@ -310,6 +310,12 @@ class TeamPage extends Component
             'existing' => $existing,
             'duplicates' => $this->showAddSheet && $this->addMode === 'new' ? $this->duplicates() : new Collection,
             'genders' => Gender::cases(),
+            'campaigns' => $team->campaigns()
+                ->withCount(['tests', 'sessions'])
+                ->orderByRaw("case when status = 'active' then 0 else 1 end")
+                ->orderByDesc('created_at')
+                ->orderByDesc('id')
+                ->get(),
         ]);
     }
 }

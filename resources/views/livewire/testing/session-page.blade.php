@@ -1,0 +1,229 @@
+{{--
+    One testing session: who is taking part, how far each test has got, and finalise / reopen.
+    Grades are shown by name in neutral ink here; grade colours arrive with the charts (Release B).
+--}}
+@php
+    $field = 'mt-1 block w-full rounded-lg border border-ink-400 bg-surface px-2.5 py-1.5 text-sm text-ink caret-accent placeholder:text-ink-500 focus:border-ink focus:ring-0';
+    $link = 'inline-flex min-h-11 items-center text-[11px] font-semibold uppercase tracking-label text-ink-700 transition hover:text-ink sm:min-h-0';
+    $resultsUrl = fn ($test = null) => route('testing.sessions.results', array_filter(['campaign' => $campaign->id, 'session' => $session->id, 'test' => $test?->id]));
+    $btn = 'inline-flex items-center justify-center gap-1.5 rounded-lg bg-accent px-4 py-2.5 text-xs font-semibold uppercase tracking-label text-white transition hover:bg-accent-600 active:bg-accent-700 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent';
+    $testCount = $campaign->tests->count();
+@endphp
+
+<div class="py-4 sm:py-6">
+    <div class="mx-auto max-w-7xl space-y-4 px-3 sm:px-6 lg:px-8">
+
+        <div>
+            <a href="{{ route('testing.campaigns.show', $campaign) }}" wire:navigate class="{{ $link }}">← {{ $campaign->name }}</a>
+            <div class="mt-1 flex flex-wrap items-start justify-between gap-3">
+                <div class="min-w-0">
+                    <h2 class="break-words text-xl font-bold tracking-tight text-ink sm:text-2xl">{{ $session->title }}</h2>
+                    <p class="text-sm text-ink-600">
+                        {{ $session->session_date->format('D j M Y') }} · {{ $campaign->team->name }}
+                        <span @class([
+                            'ms-1 inline-block rounded-sm px-1.5 py-0.5 align-middle text-[10px] font-semibold uppercase tracking-label',
+                            'bg-ink text-white' => $session->isFinalised(),
+                            'border border-ink-400 text-ink-700' => ! $session->isFinalised(),
+                        ])>{{ $session->status->label() }}</span>
+                    </p>
+                </div>
+                <div class="hidden gap-2 sm:flex">
+                    @if ($editable)
+                        <x-secondary-button wire:click="openAddSheet" type="button">+ Add athletes</x-secondary-button>
+                    @endif
+                    @if ($active->isNotEmpty())
+                        <a href="{{ $resultsUrl() }}" wire:navigate class="{{ $btn }}">{{ $editable ? 'Enter results' : 'View results' }}</a>
+                    @endif
+                </div>
+            </div>
+        </div>
+
+        <x-flash />
+
+        @if ($session->isFinalised())
+            <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border-s-4 border-ink bg-ink-100 px-4 py-3 text-sm text-ink-800">
+                <span>This session is finalised: its results are read-only. {{ $canReopen ? '' : 'Only an admin can reopen it.' }}</span>
+                @if ($canReopen)
+                    <x-secondary-button wire:click="openReopenSheet" type="button">Reopen for corrections</x-secondary-button>
+                @endif
+            </div>
+        @endif
+
+        @if ($active->isNotEmpty())
+            <a href="{{ $resultsUrl() }}" wire:navigate class="flex w-full !justify-start py-4 sm:hidden {{ $btn }}">{{ $editable ? 'Enter results' : 'View results' }}</a>
+        @endif
+
+        <div class="grid items-start gap-4 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
+
+            {{-- Athletes --}}
+            <div class="space-y-4">
+                <div class="hps-panel">
+                    <div class="hps-panel-head">
+                        <h3 class="text-sm font-bold tracking-tight text-ink">Athletes</h3>
+                        <span class="hps-label">{{ $active->count() }}</span>
+                    </div>
+
+                    @forelse ($active as $participant)
+                        @php($result = $results->get($participant->id))
+                        <div wire:key="participant-{{ $participant->id }}" class="hps-row flex items-center justify-between gap-3 px-3.5 py-2 first:border-t-0">
+                            <span class="min-w-0 py-1.5">
+                                <span class="block truncate text-[13px] font-semibold text-ink">{{ $participant->athlete->full_name }}</span>
+                                <span class="block truncate text-xs text-ink-600">
+                                    {{ ucfirst($participant->athlete->gender->value) }}
+                                    · {{ $result?->tests_recorded ?? 0 }} of {{ $testCount }} {{ Str::plural('test', $testCount) }}
+                                    @if ($participant->gender_unmapped) · <span class="font-semibold text-accent-700">no benchmarks for this gender</span> @endif
+                                </span>
+                            </span>
+                            <span class="flex shrink-0 items-center gap-2">
+                                @if ($result?->overall_grade)
+                                    <span class="text-end text-xs">
+                                        <span class="block font-semibold text-ink">{{ $result->overall_grade }}</span>
+                                        <span class="block tabular-nums text-ink-600">{{ number_format((float) $result->total_percent, 1) }}%</span>
+                                    </span>
+                                @elseif ($result)
+                                    <span class="text-xs text-ink-600">Not graded</span>
+                                @endif
+                                @if ($editable)
+                                    <button type="button" wire:click="archive({{ $participant->id }})"
+                                        wire:confirm="Remove {{ $participant->athlete->full_name }} from this session? Anything recorded is kept, and they can be added back."
+                                        class="inline-flex min-h-11 items-center px-2 text-[11px] font-semibold uppercase tracking-label text-accent-700 transition hover:text-accent sm:min-h-0 sm:py-2">
+                                        Remove
+                                    </button>
+                                @endif
+                            </span>
+                        </div>
+                    @empty
+                        <p class="p-6 text-center text-sm text-ink-600">
+                            No athletes in this session yet.
+                            @if ($editable) Add them from {{ $campaign->team->name }}. @endif
+                        </p>
+                    @endforelse
+                </div>
+
+                @if ($editable)
+                    <x-secondary-button wire:click="openAddSheet" type="button" class="w-full justify-start py-4 sm:hidden">+ Add athletes</x-secondary-button>
+                @endif
+
+                @if ($archived->isNotEmpty())
+                    <details class="hps-panel">
+                        <summary class="hps-panel-head min-h-11 cursor-pointer list-none">
+                            <span class="text-sm font-bold tracking-tight text-ink">Removed from this session</span>
+                            <span class="hps-label">{{ $archived->count() }}</span>
+                        </summary>
+                        @foreach ($archived as $participant)
+                            <div wire:key="archived-{{ $participant->id }}" class="hps-row flex items-center justify-between gap-3 px-3.5 py-2 first:border-t-0">
+                                <span class="min-w-0 truncate py-1.5 text-[13px] font-semibold text-ink-700">{{ $participant->athlete->full_name }}</span>
+                                @if ($editable)
+                                    <button type="button" wire:click="restore({{ $participant->id }})" class="{{ $link }} px-2">Add back</button>
+                                @endif
+                            </div>
+                        @endforeach
+                    </details>
+                @endif
+            </div>
+
+            {{-- Tests --}}
+            <div class="space-y-4">
+                <div class="hps-panel">
+                    <div class="hps-panel-head">
+                        <h3 class="text-sm font-bold tracking-tight text-ink">Tests</h3>
+                        <span class="hps-label">Recorded</span>
+                    </div>
+                    <ol>
+                        @foreach ($campaign->tests as $index => $test)
+                            @php($done = (int) ($progress[$test->id] ?? 0))
+                            <li wire:key="test-{{ $test->id }}" class="hps-row first:border-t-0">
+                                @if ($active->isNotEmpty())
+                                    <a href="{{ $resultsUrl($test) }}" wire:navigate class="flex min-h-11 items-center gap-3 px-3.5 py-2.5 transition hover:bg-ink-100">
+                                        <span class="w-5 shrink-0 text-end text-xs font-semibold tabular-nums text-ink-600">{{ $index + 1 }}</span>
+                                        <span class="min-w-0 flex-1 truncate text-[13px] font-semibold text-ink">{{ $test->name }}</span>
+                                        <span @class(['shrink-0 text-xs font-semibold tabular-nums', 'text-ink' => $done === $active->count(), 'text-ink-600' => $done < $active->count()])>
+                                            {{ $done }} / {{ $active->count() }}
+                                        </span>
+                                    </a>
+                                @else
+                                    <div class="flex items-center gap-3 px-3.5 py-2.5">
+                                        <span class="w-5 shrink-0 text-end text-xs font-semibold tabular-nums text-ink-600">{{ $index + 1 }}</span>
+                                        <span class="min-w-0 flex-1 truncate text-[13px] font-semibold text-ink">{{ $test->name }}</span>
+                                    </div>
+                                @endif
+                            </li>
+                        @endforeach
+                    </ol>
+                </div>
+
+                @if ($editable && $active->isNotEmpty())
+                    <div class="hps-panel space-y-3 p-4">
+                        <p class="text-xs text-ink-700">
+                            Finalise when every result is in. The results become read-only, and only an admin can reopen the session.
+                        </p>
+                        <x-dark-button type="button" wire:click="finalise"
+                            wire:confirm="Finalise {{ $session->title }}? Its results become read-only. Only an admin can reopen it."
+                            class="min-h-11 w-full justify-center sm:min-h-0 sm:w-auto">
+                            Finalise session
+                        </x-dark-button>
+                    </div>
+                @endif
+            </div>
+        </div>
+    </div>
+
+    {{-- ================= Add athletes ================= --}}
+    @if ($showAddSheet)
+        <x-sheet title="Add athletes" :badge="$session->title" close="$set('showAddSheet', false)">
+            <form wire:submit="addSelected" class="space-y-3 p-4">
+                <x-input-error :messages="$errors->get('selected')" />
+
+                @if ($addable->isEmpty())
+                    <p class="text-sm text-ink-700">
+                        Everyone on {{ $campaign->team->name }} is already in this session.
+                        <a href="{{ route('testing.teams.show', $campaign->team) }}" wire:navigate class="font-semibold underline underline-offset-2">Add athletes to the team</a> first.
+                    </p>
+                @else
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-xs text-ink-600">Active athletes on {{ $campaign->team->name }}</span>
+                        <button type="button" wire:click="selectAll" class="{{ $link }}">Select all {{ $addable->count() }}</button>
+                    </div>
+                    <div class="max-h-[50vh] overflow-y-auto rounded-lg border border-ink-400">
+                        @foreach ($addable as $athlete)
+                            <label wire:key="addable-{{ $athlete->id }}" class="hps-row flex min-h-11 cursor-pointer items-center gap-3 px-3 py-2 first:border-t-0 hover:bg-ink-100">
+                                <input type="checkbox" wire:model="selected" value="{{ $athlete->id }}" class="h-5 w-5 rounded border-ink-500 text-ink focus:ring-ink">
+                                <span class="min-w-0">
+                                    <span class="block truncate text-[13px] font-semibold text-ink">{{ $athlete->full_name }}</span>
+                                    <span class="block text-xs text-ink-600">{{ ucfirst($athlete->gender->value) }}</span>
+                                </span>
+                            </label>
+                        @endforeach
+                    </div>
+                @endif
+
+                <div class="flex justify-end gap-2 pt-1">
+                    <x-secondary-button wire:click="$set('showAddSheet', false)" type="button" class="min-h-11 sm:min-h-0">Cancel</x-secondary-button>
+                    @if ($addable->isNotEmpty())
+                        <x-primary-button wire:loading.attr="disabled" wire:target="addSelected" class="min-h-11 sm:min-h-0">Add to session</x-primary-button>
+                    @endif
+                </div>
+            </form>
+        </x-sheet>
+    @endif
+
+    {{-- ================= Reopen (admins) ================= --}}
+    @if ($showReopenSheet)
+        <x-sheet title="Reopen session" :badge="$session->title" close="$set('showReopenSheet', false)">
+            <form wire:submit="reopen" class="space-y-4 p-4">
+                <p class="text-sm text-ink-800">
+                    Reopening lets testers correct results. Finalise it again when you are done. The benchmarks it is graded against do not change.
+                </p>
+                <div>
+                    <x-input-label for="reopen-reason" value="Reason (optional, kept in the Testing log)" />
+                    <textarea wire:model="reopenReason" id="reopen-reason" rows="2" maxlength="500" class="{{ $field }}"></textarea>
+                    <x-input-error :messages="$errors->get('reopenReason')" class="mt-1" />
+                </div>
+                <div class="flex justify-end gap-2">
+                    <x-secondary-button wire:click="$set('showReopenSheet', false)" type="button" class="min-h-11 sm:min-h-0">Cancel</x-secondary-button>
+                    <x-primary-button class="min-h-11 sm:min-h-0">Reopen</x-primary-button>
+                </div>
+            </form>
+        </x-sheet>
+    @endif
+</div>

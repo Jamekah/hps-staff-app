@@ -2,10 +2,13 @@
 
 namespace Tests\Feature\Testing;
 
+use App\Actions\Campaigns\CreateCampaign;
+use App\Actions\Sessions\CreateSession;
 use App\Livewire\Testing\TeamPage;
 use App\Livewire\Testing\TeamsPage;
 use App\Livewire\Testing\TestersPage;
 use App\Models\Team;
+use App\Models\TestDefinition;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
@@ -30,14 +33,23 @@ class TestingRoutesTest extends TestCase
             'teams' => ['/testing/teams'],
             'a team' => ['/testing/teams/{team}'],
             'testers' => ['/testing/testers'],
+            'campaigns' => ['/testing/campaigns'],
+            'new campaign' => ['/testing/campaigns/new'],
+            'a campaign' => ['/testing/campaigns/{campaign}'],
+            'edit campaign' => ['/testing/campaigns/{campaign}/edit'],
+            'a session' => ['/testing/campaigns/{campaign}/sessions/{session}'],
+            'results' => ['/testing/campaigns/{campaign}/sessions/{session}/results'],
         ];
     }
 
     private function url(string $pattern): string
     {
+        $tester = User::factory()->tester()->create();
         $team = Team::factory()->create();
+        $campaign = app(CreateCampaign::class)->handle($tester, $team, ['name' => 'Pre-season'], [TestDefinition::query()->value('id')]);
+        $session = app(CreateSession::class)->handle($tester, $campaign, ['title' => 'Baseline', 'session_date' => '2027-01-11']);
 
-        return str_replace('{team}', (string) $team->id, $pattern);
+        return strtr($pattern, ['{team}' => $team->id, '{campaign}' => $campaign->id, '{session}' => $session->id]);
     }
 
     #[DataProvider('routesUnderTesting')]
@@ -72,7 +84,8 @@ class TestingRoutesTest extends TestCase
         $tester = User::factory()->tester()->create();
         $team = Team::factory()->create(['name' => 'PNG Hunters U20']);
 
-        $this->actingAs($tester)->get('/testing')->assertRedirect('/testing/teams');
+        $this->actingAs($tester)->get('/testing')->assertRedirect('/testing/campaigns');
+        $this->actingAs($tester)->get('/testing/campaigns')->assertOk();
         $this->actingAs($tester)->get('/testing/teams')->assertOk()->assertSee('PNG Hunters U20');
         $this->actingAs($tester)->get("/testing/teams/{$team->id}")->assertOk();
 
@@ -98,8 +111,9 @@ class TestingRoutesTest extends TestCase
 
         $this->actingAs($owner)->get('/testing/teams')
             ->assertOk()
+            ->assertSee('Campaigns')
             ->assertDontSee('Benchmarks')
-            ->assertDontSee('Campaigns');
+            ->assertDontSee('/testing/benchmarks');
     }
 
     public function test_the_navigation_shows_testing_only_to_those_who_can_use_it(): void

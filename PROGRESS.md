@@ -16,7 +16,7 @@ Spec: `../CLAUDE.md` (build specification). Repo: https://github.com/Jamekah/hps
 | 6. Staff Availability | Leave records, roster-only staff, leave in the conflict engine | ✅ Live in production |
 | 6.1 Leave stats & allowances | Annual/sick allowances, stats panel, clinic services on deploy | ✅ Live in production |
 | Continuous integration | GitHub Actions runs the suite on PHP 8.4 and 8.5 for every PR | ✅ Live on `main` |
-| 7. Testing — Release A, steps 1–2 | Engine, adult benchmarks, schema, gates; Testers, Teams and Athletes screens | 🟡 Built on `phase-7a-testing`, not merged |
+| 7. Testing — Release A (steps 1–3) | Engine, adult benchmarks, schema, gates; testers, teams, athletes; campaigns, sessions, result entry | 🟡 Built on `phase-7a-testing`, not merged |
 
 **Everything below is verified working in production as of 2026-07-18.** Cloud
 infrastructure configured by Jason: MySQL, object-storage bucket, queue worker,
@@ -1212,7 +1212,8 @@ Athlete physical testing, ported from the PNG Sporting Hub (read-only source,
 commit `08c71fe`) and cut down to what HPS needs: **adults only**, no
 organisations, no sharing, no two-factor checks. See `../PHASE-7-BRIEF.md`.
 Step 1 is the foundation (below); step 2 adds the Testers, Teams and Athletes
-screens (further down). Not merged: merging `main` deploys.
+screens; step 3 adds campaigns, sessions and result entry, which completes
+Release A. Not merged: merging `main` deploys.
 
 ### Built
 
@@ -1338,6 +1339,81 @@ The Hub let an archived team's name be reused.
 - In a browser on a throwaway SQLite copy: new team → athletes on a phone at
   380px (no horizontal overflow, 44px targets), the duplicate warning, the
   Testers switch, and 403s for a tester on Testers and for staff on Testing.
+
+### Step 3 — Campaigns, sessions and result entry (2026-12-16)
+
+**Built**
+- **Routes** (all behind `can:use-testing`): `/testing` now opens Campaigns;
+  `/testing/campaigns`, `…/new` (`?team=` preselects), `…/{campaign}`,
+  `…/{campaign}/edit`, `…/{campaign}/sessions/{session}` and
+  `…/sessions/{session}/results`. Tabs: Campaigns · Teams · Testers.
+- **Actions ported from the Hub**, organisation removed, row locks and
+  validation kept: `Campaigns\{CreateCampaign, UpdateCampaign,
+  UpdateCampaignBattery, ValidateCampaign, WriteBattery,
+  SnapshotBenchmarkPins}`, `Sessions\{CreateSession, ManageParticipants,
+  SetSessionStatus}`, `Results\{GradeParticipant, RecordResults}`.
+  `ManageParticipants` has no `setAgeGroup()`: every participant is Open.
+- **Policies:** `CampaignPolicy`, `TestingSessionPolicy`. Any tester works on
+  any team's campaigns. `reopen` is **admins only**. A campaign or session of an
+  archived team stays readable but cannot change.
+- **Campaigns** (`CampaignsPage`, `CampaignForm`, `CampaignPage`): active
+  first, closed behind a toggle; the builder picks up to 30 tests from the
+  catalogue (category filter, reorder, remove) and shows each test's guidance
+  where it has some. Pins are taken on create and re-taken on any battery change
+  until the first session locks it. Close / reopen a campaign. The team page
+  lists its campaigns with "+ New campaign".
+- **Sessions** (`SessionPage`): athletes with "x of N tests" and their overall
+  grade and %, per-test progress ("3 / 12") linking straight to that station,
+  add athletes (tick list with "Select all"), remove (archives; "Add back"),
+  finalise (any tester), reopen with an optional reason (admins). Both are
+  written to the Testing log.
+- **Result entry** (`SessionResultsPage`): one station at a time, ‹ › to step
+  through the battery, `inputmode="decimal"`, 44px fields, left/right rows for
+  bilateral tests, the graded outcome under each athlete after saving, and a
+  save bar that stays on screen. Read-only once finalised.
+- **Unsaved entries survive a lost connection** (`resources/js/testing-drafts.js`):
+  each keystroke stores the station's changed values in `localStorage` under
+  `hps.testing.draft:{user}:{session}:{test}` (in try/catch). The bar shows
+  "Unsaved changes (n)" and "Offline…" when the browser is offline. After a
+  reload the page offers "Restore them" / "Discard"; restoring never overwrites
+  anything typed since. A successful save (the server's `results-saved` event)
+  clears it, and so does logging out. A draft for a finalised session is shown
+  with a note that an admin must reopen it.
+
+**HPS additions to the Hub's behaviour**
+- "Add all N athletes on {team}" (ticked by default) when creating a session.
+- Session status "Open" is labelled **"In progress"**: "Open" is the Hub's
+  adult age group, which HPS never shows.
+- The save message counts athletes with a value, not every row sent.
+
+**Fixed from step 2:** the Testing tabs worked out the current tab from the
+route, which is Livewire's own on every follow-up request, so the highlight
+dropped after any search or action. Each page now passes its tab.
+
+**Not in Release A (as the brief says):** charts, progression and PDFs
+(step 4), and the benchmark editor where test guidance is written (step 5). No
+test has guidance yet — the Hub seeds none either — so the builder says "No
+guidance yet" until the owner writes some.
+
+**Verified**
+- **534 tests, 3500 assertions** — green (38 new): `CampaignsTest`,
+  `SessionsTest`, `ResultEntryTest`, plus every new route in
+  `TestingRoutesTest` (guests to login, staff and clinic staff 403).
+  - Holly through the entry screen: sit & reach 35 + jump 55 → **11 / 14 →
+    78.571% → Very Good**, stamped with the campaign's pinned sets.
+  - Blank is not done (never 0%); 0 is a result; 20.1234 and "abc" are refused,
+    nothing in that save is stored, and the typed values stay on screen.
+  - The first session locks the battery; pins survive a later benchmark edit.
+  - Finalised results can't change; a tester can't reopen (screen and action);
+    an admin reopens with a reason, the tester corrects and finalises again.
+  - No "Open" anywhere on the results page.
+- In a browser on the throwaway SQLite copy, as the tester at 380px: built a
+  4-test campaign, created a session with the whole team, entered results,
+  **reloaded without saving and restored the draft**, saw a 4-decimal value
+  refused and the draft kept, saved (draft cleared), stepped through stations
+  including the composite jump and a left/right test, finalised. Logging out
+  cleared a planted draft. No horizontal overflow; fields 44px high.
+  Desktop layout checked at 1280px.
 
 ### Before the Release A merge
 
