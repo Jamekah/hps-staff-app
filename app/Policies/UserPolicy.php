@@ -53,6 +53,23 @@ class UserPolicy
         return $user->isSuperAdmin();
     }
 
+    /**
+     * Switching can_test on or off (Phase 7, the Testers list) — and nothing
+     * else. This is a deliberate, narrow exception to "an admin may never edit
+     * someone who has a login": it is its own ability so update() stays as
+     * strict as it was. The caller must change can_test alone.
+     *
+     * Only active staff who can sign in are eligible: roster-only staff cannot
+     * use Testing, and admins are testers automatically ("Always on").
+     */
+    public function setTester(User $user, User $target): bool
+    {
+        return $user->isAdmin()
+            && $target->is_active
+            && $target->login_enabled
+            && ! $target->isAdmin();
+    }
+
     /** Turning a roster entry into a login account. */
     public function sendInvite(User $user, User $target): bool
     {

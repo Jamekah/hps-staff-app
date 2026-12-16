@@ -16,6 +16,7 @@ Spec: `../CLAUDE.md` (build specification). Repo: https://github.com/Jamekah/hps
 | 6. Staff Availability | Leave records, roster-only staff, leave in the conflict engine | ✅ Live in production |
 | 6.1 Leave stats & allowances | Annual/sick allowances, stats panel, clinic services on deploy | ✅ Live in production |
 | Continuous integration | GitHub Actions runs the suite on PHP 8.4 and 8.5 for every PR | ✅ Live on `main` |
+| 7. Testing — Release A, step 1 | Grading engine, adult benchmark catalogue, Testing schema, gates | 🟡 Built on `phase-7a-testing`, not merged |
 
 **Everything below is verified working in production as of 2026-07-18.** Cloud
 infrastructure configured by Jason: MySQL, object-storage bucket, queue worker,
@@ -1202,3 +1203,83 @@ would destroy clinical records.
 provider), a clinician holding appointments, the counted wording, the content
 being left intact, and deactivation still being available when deletion is not.
 `ProfileTest` lost its two self-delete tests and gained the guard.
+
+---
+
+## Phase 7 — Testing, Release A, step 1 🟡 (2026-12-16, branch `phase-7a-testing`)
+
+Athlete physical testing, ported from the PNG Sporting Hub (read-only source,
+commit `08c71fe`) and cut down to what HPS needs: **adults only**, no
+organisations, no sharing, no two-factor checks. See `../PHASE-7-BRIEF.md`.
+Step 1 is the foundation only — **no routes, screens or actions yet** (those are
+steps 2–5). Not merged: merging `main` deploys.
+
+### Built
+
+- **Grading engine, copied unchanged** — `app/Grading/Engine/*` and the
+  catalogue services around it (`BenchmarkResolver`, `BenchmarkSetValidator`,
+  `BenchmarkSetWriter`, `CampaignPinResolver`, `GradingScaleValidator`,
+  `TestDefinitionValidator`, `TrialLayout`, `Hps/*`), the catalogue models and
+  their enums, and `docs/hps-performance-engine-schema.md`. Byte-identical to the
+  Hub, checked with `cmp`. `ResolvesBenchmarks` is bound to `BenchmarkResolver`.
+- **Adapted ports** — `Athlete`, `Team`, `Membership`, `Campaign`,
+  `TestingSession`, `SessionParticipant`, `AthleteSessionResult`, `AuditLog`
+  (table `testing_audit_logs`), `Cohort` (label is the gender alone). Organisation
+  scoping, dates of birth, consents, publishing and the 25-member cap are gone.
+  `AgeGroup` has a single case, `Open`.
+- **`App\Testing\TestingAudit`** — the one writer for the append-only Testing log
+  (actions, plus `recordSeedRun()` for a benchmark seed).
+- **`HpsBenchmarkSeeder`** — the 36 adult sets (18 tests × Male/Female · Open),
+  all validated before any is written; idempotent; keeps a set that has been
+  edited; refills one that was retired.
+- **Migrations** `2026_12_16_100001`–`100008`: `users.can_test`; the catalogue
+  (grade vocabulary, scales, 18 tests, 2 cohorts, versioned benchmark sets with a
+  generated `active_slot` + unique index = one active set per test × cohort);
+  teams, athletes and memberships; campaigns, battery and pins; sessions and
+  participants; results; the audit log; and a **data migration that seeds the
+  adult benchmarks on deploy** (Cloud never runs seeders) with one audit entry.
+  MySQL-only CHECKs guard every enum-ish column (12 in all).
+- **Gates** — `use-testing` (admin, super admin, or `can_test`),
+  `manage-testers` (admin, super admin) and `manage-benchmarks` (the **owner
+  only**: super admin *and* email = `TESTING_OWNER_EMAIL`, trimmed and
+  lowercased; blank config lets nobody in). `config/testing.php`;
+  `.env.example` keeps `TESTING_OWNER_EMAIL=` blank — never commit the address.
+- **`UserPolicy::setTester`** — the narrow exception that lets an admin switch
+  `can_test` on an active login account that is not an admin. `update()` is
+  unchanged: admins still cannot edit anyone who holds a login.
+- **Deletion blockers** — teams, athletes (`created_by` or
+  `adult_confirmed_by`), campaigns, sessions and testing log entries all restrict
+  a user delete and are named in `deletionBlockers()`. `added_by`, `graded_by`
+  and `benchmark_sets.created_by` null on delete instead.
+
+### Deliberate deviations
+
+- **Teams and athletes are soft-deleted** (archived). Nothing else in the app is;
+  past results must keep the athlete's name.
+- **Adults only.** No 15–18 cohort, no age derivation. An unknown age group
+  falls back to the gender's adult set, flagged; never across gender.
+- **HPS and Hub benchmarks are separate catalogues.** Nothing syncs.
+- Hub actions, progression/charts and the catalogue editor services arrive in
+  steps 3, 4 and 5.
+
+### Verified
+
+- **455 tests, 3080 assertions** — green (69 new). New files under
+  `tests/Feature/Testing/`: `GradingEngineTest` (Holly regression 11/14 = 78.6%
+  → Very Good, result rules, bilateral, aggregation, Yo-Yo adult bands),
+  `HpsBenchmarkSeedTest`, `BenchmarkBoundaryTest` (every cut of all 36 sets,
+  both sides, in thousandths), `BenchmarkSetsTest`, `CatalogueSeedTest`,
+  `TestingModelGuardsTest` (finalised results, locked battery, no deletes, pins,
+  append-only log, archived names) and `TestingAccessTest`. `DeleteUserTest`
+  gained a refusal per Testing blocker and a passing-mention case.
+- **MySQL 8.4.11** — all migrations run, the Phase 7 set rolls back and
+  re-applies, and the seed lands 36 sets / 228 bands / 1 audit entry. The
+  one-active index and the CHECKs refuse bad rows; all 12 CHECKs are enforced.
+  Run on a throwaway server and schema, then dropped; the real local database was
+  not touched.
+
+### Before the Release A merge
+
+- **Check the migrations on the production cluster's MySQL 8.0.39** — only with
+  Jason's go-ahead, in a throwaway schema, never the live one.
+- Set `TESTING_OWNER_EMAIL` in Laravel Cloud's environment.

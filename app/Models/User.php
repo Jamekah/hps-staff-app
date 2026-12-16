@@ -33,6 +33,7 @@ class User extends Authenticatable
         'login_enabled',
         'can_book',
         'is_clinician',
+        'can_test',
     ];
 
     /**
@@ -60,6 +61,7 @@ class User extends Authenticatable
             'login_enabled' => 'boolean',
             'can_book' => 'boolean',
             'is_clinician' => 'boolean',
+            'can_test' => 'boolean',
         ];
     }
 
@@ -156,6 +158,31 @@ class User extends Authenticatable
     }
 
     /**
+     * May open Testing: teams, athletes, campaigns, sessions, results and
+     * reports. Admins and the super admin are testers automatically.
+     */
+    public function canUseTesting(): bool
+    {
+        return $this->isAdmin() || $this->can_test;
+    }
+
+    /**
+     * The benchmark owner: the only account that may edit the Testing
+     * catalogue. The super_admin role alone is not enough — a super admin can
+     * create another — so the email must also match config('testing.owner_email'),
+     * trimmed and lowercased. Unset or blank fails closed: nobody passes.
+     */
+    public function ownsBenchmarks(): bool
+    {
+        $owner = mb_strtolower(trim((string) config('testing.owner_email')));
+
+        return $owner !== ''
+            && $this->isSuperAdmin()
+            && $this->email !== null
+            && mb_strtolower(trim($this->email)) === $owner;
+    }
+
+    /**
      * What stands in the way of deleting this user, in plain words.
      *
      * Deletion is permanent — nothing in this app is soft-deleted. Their own
@@ -167,7 +194,7 @@ class User extends Authenticatable
      *
      * Keep this list in step with every restricting FK that points at `users`
      * (see the create migrations for events, gym schedules, announcements,
-     * documents and the clinic tables).
+     * documents, the clinic tables and the Phase 7 Testing tables).
      *
      * @return array<int, string> e.g. ["3 events", "1 announcement"]
      */
@@ -186,6 +213,15 @@ class User extends Authenticatable
                 ->where('assigned_staff_id', $this->id)
                 ->orWhere('booked_by', $this->id)
                 ->count(),
+            // Phase 7 Testing.
+            'testing team' => DB::table('teams')->where('created_by', $this->id)->count(),
+            'athlete' => DB::table('athletes')
+                ->where('created_by', $this->id)
+                ->orWhere('adult_confirmed_by', $this->id)
+                ->count(),
+            'testing campaign' => DB::table('campaigns')->where('created_by', $this->id)->count(),
+            'testing session' => DB::table('testing_sessions')->where('created_by', $this->id)->count(),
+            'testing log entry' => DB::table('testing_audit_logs')->where('actor_id', $this->id)->count(),
         ];
 
         $blockers = [];

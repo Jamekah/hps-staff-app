@@ -164,6 +164,92 @@ class DeleteUserTest extends TestCase
         $this->assertFalse($author->fresh()->is_active);
     }
 
+    /**
+     * Phase 7: every restricting FK from the Testing tables is named before the
+     * database is asked, so the super admin gets words rather than a 500.
+     *
+     * @return array<string, array{0: string}>
+     */
+    public static function phaseSevenHistory(): array
+    {
+        return [
+            'a testing team' => ['testing team'],
+            'an athlete they added' => ['athlete'],
+            'an athlete they confirmed as adult' => ['athlete'],
+            'a testing campaign' => ['testing campaign'],
+            'a testing session' => ['testing session'],
+            'a testing log entry' => ['testing log entry'],
+        ];
+    }
+
+    #[DataProvider('phaseSevenHistory')]
+    public function test_someone_with_testing_history_is_refused_with_a_readable_reason(string $label): void
+    {
+        $superAdmin = $this->superAdmin();
+        $tester = User::factory()->tester()->create(['name' => 'Kila Morea']);
+        $other = User::factory()->tester()->create();
+
+        $this->giveTestingHistory($this->dataName(), $tester, $other);
+
+        $this->assertStringContainsString($label, implode(', ', $tester->deletionBlockers()));
+
+        Livewire::actingAs($superAdmin)
+            ->test(ManageUsers::class)
+            ->call('delete', $tester->id)
+            ->assertSee('Kila Morea cannot be deleted')
+            ->assertSee($label);
+
+        $this->assertNotNull(User::find($tester->id), 'The user should survive a refused delete.');
+    }
+
+    private function giveTestingHistory(string $case, User $tester, User $other): void
+    {
+        $team = fn (User $by) => \App\Models\Team::factory()->create(['created_by' => $by->id]);
+        $campaign = function (User $by) use ($team): \App\Models\Campaign {
+            $campaign = new \App\Models\Campaign;
+            $campaign->forceFill(['team_id' => $team($by)->id, 'name' => 'Pre-season', 'status' => 'active', 'created_by' => $by->id])->save();
+
+            return $campaign;
+        };
+
+        match ($case) {
+            'a testing team' => $team($tester),
+            'an athlete they added' => \App\Models\Athlete::factory()->create(['created_by' => $tester->id, 'adult_confirmed_by' => $other->id]),
+            'an athlete they confirmed as adult' => \App\Models\Athlete::factory()->create(['created_by' => $other->id, 'adult_confirmed_by' => $tester->id]),
+            'a testing campaign' => $campaign($tester),
+            'a testing session' => (new \App\Models\TestingSession)->forceFill([
+                'campaign_id' => $campaign($other)->id, 'title' => 'Week 1', 'session_date' => '2027-01-11', 'status' => 'open', 'created_by' => $tester->id,
+            ])->save(),
+            'a testing log entry' => \App\Testing\TestingAudit::record($tester, \App\Testing\TestingAudit::REPORT_DOWNLOADED),
+        };
+    }
+
+    public function test_testing_rows_that_only_name_someone_in_passing_do_not_block_their_deletion(): void
+    {
+        $superAdmin = $this->superAdmin();
+        $tester = User::factory()->tester()->create();
+        $owner = User::factory()->tester()->create();
+
+        $campaign = new \App\Models\Campaign;
+        $campaign->forceFill(['team_id' => \App\Models\Team::factory()->create(['created_by' => $owner->id])->id, 'name' => 'Pre-season', 'status' => 'active', 'created_by' => $owner->id])->save();
+        $session = new \App\Models\TestingSession;
+        $session->forceFill(['campaign_id' => $campaign->id, 'title' => 'Week 1', 'session_date' => '2027-01-11', 'status' => 'open', 'created_by' => $owner->id])->save();
+        $athlete = \App\Models\Athlete::factory()->create(['created_by' => $owner->id]);
+
+        // Adding a participant is passing mention: added_by nulls on delete.
+        $participant = new \App\Models\SessionParticipant;
+        $participant->forceFill(['testing_session_id' => $session->id, 'athlete_id' => $athlete->id, 'added_by' => $tester->id])->save();
+
+        $this->assertSame([], $tester->deletionBlockers());
+
+        Livewire::actingAs($superAdmin)
+            ->test(ManageUsers::class)
+            ->call('delete', $tester->id);
+
+        $this->assertNull(User::find($tester->id));
+        $this->assertDatabaseHas('session_participants', ['id' => $participant->id, 'added_by' => null]);
+    }
+
     public function test_deletion_blockers_are_empty_for_someone_who_authored_nothing(): void
     {
         $staff = User::factory()->create();
