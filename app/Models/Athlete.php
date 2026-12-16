@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\Gender;
 use Database\Factories\AthleteFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -96,5 +97,28 @@ class Athlete extends Model
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    /**
+     * Other athletes with the same name and gender. With no date of birth stored, two people can
+     * look identical, so adding one WARNS and offers the existing athlete — it never blocks.
+     *
+     * @return Collection<int, Athlete>
+     */
+    public static function sameNameAndGender(string $fullName, Gender|string $gender, ?int $ignoreId = null): Collection
+    {
+        $name = mb_strtolower(trim((string) preg_replace('/\s+/u', ' ', $fullName)));
+
+        if ($name === '') {
+            return new Collection;
+        }
+
+        return static::query()
+            ->whereRaw('LOWER(full_name) = ?', [$name])
+            ->where('gender', $gender instanceof Gender ? $gender->value : $gender)
+            ->when($ignoreId !== null, fn ($query) => $query->whereKeyNot($ignoreId))
+            ->with(['teams' => fn ($teams) => $teams->wherePivot('status', 'active')->orderBy('name')])
+            ->orderBy('id')
+            ->get();
     }
 }

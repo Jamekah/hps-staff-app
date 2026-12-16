@@ -10,6 +10,9 @@ use App\Livewire\Clinic\MyAppointments;
 use App\Livewire\Documents\SharedFolder;
 use App\Livewire\Gym\GymSchedulePage;
 use App\Livewire\Notifications\NotificationsPage;
+use App\Livewire\Testing\TeamPage;
+use App\Livewire\Testing\TeamsPage;
+use App\Livewire\Testing\TestersPage;
 use App\Livewire\Users\ManageUsers;
 use Illuminate\Support\Facades\Route;
 
@@ -51,6 +54,21 @@ Route::middleware('auth')->group(function () {
     Route::get('availability', StaffAvailabilityPage::class)
         ->middleware('can:manage-availability')
         ->name('availability');
+
+    // Testing (Phase 7) — athletes and teams outside HPS. Testers (can_test), admins and the
+    // super admin; staff without can_test get a 403 on every route, PDFs included later.
+    // Campaigns become the landing tab in step 3.
+    Route::middleware('can:use-testing')->prefix('testing')->name('testing.')->group(function () {
+        Route::redirect('/', '/testing/teams')->name('index');
+
+        Route::get('teams', TeamsPage::class)->name('teams');
+        Route::get('teams/{team}', TeamPage::class)->whereNumber('team')->name('teams.show');
+
+        // Who may test: admins only.
+        Route::get('testers', TestersPage::class)
+            ->middleware('can:manage-testers')
+            ->name('testers');
+    });
 
     Route::get('notifications', NotificationsPage::class)->name('notifications');
 

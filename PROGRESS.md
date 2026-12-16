@@ -16,7 +16,7 @@ Spec: `../CLAUDE.md` (build specification). Repo: https://github.com/Jamekah/hps
 | 6. Staff Availability | Leave records, roster-only staff, leave in the conflict engine | ✅ Live in production |
 | 6.1 Leave stats & allowances | Annual/sick allowances, stats panel, clinic services on deploy | ✅ Live in production |
 | Continuous integration | GitHub Actions runs the suite on PHP 8.4 and 8.5 for every PR | ✅ Live on `main` |
-| 7. Testing — Release A, step 1 | Grading engine, adult benchmark catalogue, Testing schema, gates | 🟡 Built on `phase-7a-testing`, not merged |
+| 7. Testing — Release A, steps 1–2 | Engine, adult benchmarks, schema, gates; Testers, Teams and Athletes screens | 🟡 Built on `phase-7a-testing`, not merged |
 
 **Everything below is verified working in production as of 2026-07-18.** Cloud
 infrastructure configured by Jason: MySQL, object-storage bucket, queue worker,
@@ -1206,13 +1206,13 @@ being left intact, and deactivation still being available when deletion is not.
 
 ---
 
-## Phase 7 — Testing, Release A, step 1 🟡 (2026-12-16, branch `phase-7a-testing`)
+## Phase 7 — Testing, Release A 🟡 (2026-12-16, branch `phase-7a-testing`)
 
 Athlete physical testing, ported from the PNG Sporting Hub (read-only source,
 commit `08c71fe`) and cut down to what HPS needs: **adults only**, no
 organisations, no sharing, no two-factor checks. See `../PHASE-7-BRIEF.md`.
-Step 1 is the foundation only — **no routes, screens or actions yet** (those are
-steps 2–5). Not merged: merging `main` deploys.
+Step 1 is the foundation (below); step 2 adds the Testers, Teams and Athletes
+screens (further down). Not merged: merging `main` deploys.
 
 ### Built
 
@@ -1277,6 +1277,67 @@ steps 2–5). Not merged: merging `main` deploys.
   one-active index and the CHECKs refuse bad rows; all 12 CHECKs are enforced.
   Run on a throwaway server and schema, then dropped; the real local database was
   not touched.
+
+### Step 2 — Testers, Teams and Athletes (2026-12-16)
+
+**Built**
+- **Routes** under `/testing` (`testing.*`), all behind `can:use-testing`:
+  `/testing` (redirects to Teams until Campaigns arrives in step 3),
+  `/testing/teams`, `/testing/teams/{team}`, and `/testing/testers`
+  (also `can:manage-testers`). Every component authorises in `mount` and in
+  each action, and every action class authorises again through a policy.
+- **Tabs:** Teams · Testers (admins). Campaigns and Benchmarks are not shown
+  until they exist. Neutral ink throughout — no new module colour.
+- **Teams** (`App\Livewire\Testing\TeamsPage`): list with search and athlete
+  counts, add, rename, archived list with Restore. Sport is the Hub's
+  `App\Support\Sports` list (copied unchanged) plus "Other". No cap on teams.
+- **Team page** (`TeamPage`): active athletes; add new or existing; edit
+  name/gender; remove (archives the membership — re-adding reuses the same row
+  and keeps the join date); archive / restore the team. An archived team is
+  read-only. No cap on team size.
+- **Adding athletes** takes name, gender and **"This athlete is 18 or over"**,
+  nothing else. `SaveAthlete` validates all three on the server and stores
+  `adult_confirmed_at` / `adult_confirmed_by`. The sheet **stays open** after
+  each save, keeps the gender, clears the name and tick, and refocuses the name
+  field. A **same name + gender** match (case and spacing ignored) warns, lists
+  the existing athlete(s) with their teams, and offers "Same person — add them"
+  or "No, a different person — add as new". **Never blocks.** The
+  acknowledgement is cleared when the name or gender changes.
+- **Testers** (`TestersPage`, admins): active accounts that can sign in, each
+  with a `can_test` switch; admins show "Always on"; roster-only and inactive
+  staff are not listed. The switch goes through `App\Actions\Testing\SetTester`
+  → `UserPolicy::setTester`, writing `can_test` and nothing else.
+- **Users page:** a "Tester" chip beside Books / Clinician, and an "Is a
+  tester" checkbox in the super admin's edit form.
+- **Actions** (Hub names kept): `Teams\{CreateTeam, UpdateTeam, ArchiveTeam,
+  RestoreTeam, EnsureUniqueTeamName}`, `Athletes\{SaveAthlete, AddMembership,
+  DropMembership}`. Policies: `TeamPolicy`, `AthletePolicy`, `MembershipPolicy`
+  (any tester; nothing in Testing is ever force-deleted).
+
+**Navigation fix.** Measured in the browser: the nine possible links need
+563px plus gaps; with the logo, bell and name, they only fit from 1280px, and
+even staff's four links overflowed at 640–767px. The desktop bar now appears
+only where the user's own links fit — **up to five links from 1024px, six or
+more from 1280px** — with the menu button below that, and the name in the bar
+truncated at 9rem. Checked at 640 / 768 / 1024 / 1280 for staff (4 links),
+tester (5), admin (7) and super admin + clinician (9): no wrapping, no
+horizontal overflow. **Visible change:** staff on a 768–1023px screen now get
+the menu button rather than a cramped bar.
+
+**Deviation from the Hub:** archived teams keep their name reserved (one name
+per team across HPS), so a clash with an archived team says to restore it.
+The Hub let an archived team's name be reused.
+
+**Verified**
+- **496 tests, 3289 assertions** — green (41 new): `TestingRoutesTest`
+  (guests, staff and clinic staff refused on every route and component; tester
+  vs admin; nav link and breakpoint), `TeamsTest`, `AthletesTest` (tick and
+  gender enforced in the UI and the action; sheet stays open; duplicate warn →
+  same person / different person; already-on-team; remove and re-add; no age
+  group or contact fields on any page) and `TestersTest`.
+- In a browser on a throwaway SQLite copy: new team → athletes on a phone at
+  380px (no horizontal overflow, 44px targets), the duplicate warning, the
+  Testers switch, and 403s for a tester on Testers and for staff on Testing.
 
 ### Before the Release A merge
 

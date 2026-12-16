@@ -54,13 +54,16 @@
                                     ])>
                                         {{ $user->role->label() }}
                                     </span>
-                                    @if ($user->can_book || $user->is_clinician)
+                                    @if ($user->can_book || $user->is_clinician || $user->can_test)
                                         <span class="mt-1 flex flex-wrap gap-1">
                                             @if ($user->can_book)
                                                 <span class="rounded-sm border border-ink-400 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-label text-ink-700">Books</span>
                                             @endif
                                             @if ($user->is_clinician)
                                                 <span class="rounded-sm border border-ink-400 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-label text-ink-700">Clinician</span>
+                                            @endif
+                                            @if ($user->can_test)
+                                                <span class="rounded-sm border border-ink-400 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-label text-ink-700">Tester</span>
                                             @endif
                                         </span>
                                     @endif
@@ -189,6 +192,20 @@
                         </label>
                     </div>
                     <p class="mt-1 text-xs text-ink-600">Admins get full clinic access from their role.</p>
+                </div>
+
+                <div>
+                    <x-input-label value="Testing" />
+                    <div class="mt-1 rounded-lg border border-ink-400 bg-surface p-3">
+                        <label class="flex cursor-pointer items-start gap-2.5 text-sm text-ink-800">
+                            <input type="checkbox" wire:model="can_test" class="mt-0.5 border-ink-400 text-accent focus:ring-accent">
+                            <span>
+                                <span class="font-semibold">Is a tester</span>
+                                <span class="block text-xs text-ink-600">Opens Testing: teams, athletes and results. Admins can also switch this from Testing → Testers.</span>
+                            </span>
+                        </label>
+                    </div>
+                    <p class="mt-1 text-xs text-ink-600">Admins are testers from their role.</p>
                 </div>
 
                 @unless ($editingId)
