@@ -1,6 +1,7 @@
 {{--
     One testing session: who is taking part, how far each test has got, and finalise / reopen.
-    Grades are shown by name in neutral ink here; grade colours arrive with the charts (Release B).
+    Once finalised: the grade spread (a bar opens its athletes), a graph per test and the PDF.
+    Grade colours appear only in the charts, always with the grade's name.
 --}}
 @php
     $field = 'mt-1 block w-full rounded-lg border border-ink-400 bg-surface px-2.5 py-1.5 text-sm text-ink caret-accent placeholder:text-ink-500 focus:border-ink focus:ring-0';
@@ -122,8 +123,26 @@
                 @endif
             </div>
 
-            {{-- Tests --}}
+            {{-- Analysis (finalised) and tests --}}
             <div class="space-y-4">
+                @if ($chartsAvailable)
+                    <div class="hps-panel">
+                        <div class="hps-panel-head">
+                            <h3 class="text-sm font-bold tracking-tight text-ink">Overall grades</h3>
+                            <a href="{{ route('testing.campaigns.progression', $campaign) }}" wire:navigate class="{{ $link }}">Progression →</a>
+                        </div>
+                        <div class="space-y-3 p-3.5">
+                            <div x-on:click="const bar = $event.target.closest('[data-grade]'); if (bar) $wire.openGrade(bar.dataset.grade)"
+                                x-on:keydown.enter="const bar = $event.target.closest('[data-grade]'); if (bar) $wire.openGrade(bar.dataset.grade)"
+                                x-on:keydown.space.prevent="const bar = $event.target.closest('[data-grade]'); if (bar) $wire.openGrade(bar.dataset.grade)">
+                                <x-testing.chart :svg="$distributionChart">Tap a bar to see its athletes.</x-testing.chart>
+                            </div>
+                            <a href="{{ route('testing.sessions.report', ['campaign' => $campaign->id, 'session' => $session->id]) }}"
+                                class="inline-flex min-h-11 w-full items-center justify-center rounded-lg border border-ink px-4 text-xs font-semibold uppercase tracking-label text-ink transition hover:bg-ink hover:text-white sm:min-h-0 sm:w-auto sm:py-2">Download PDF report</a>
+                        </div>
+                    </div>
+                @endif
+
                 <div class="hps-panel">
                     <div class="hps-panel-head">
                         <h3 class="text-sm font-bold tracking-tight text-ink">Tests</h3>
@@ -134,13 +153,20 @@
                             @php($done = (int) ($progress[$test->id] ?? 0))
                             <li wire:key="test-{{ $test->id }}" class="hps-row first:border-t-0">
                                 @if ($active->isNotEmpty())
-                                    <a href="{{ $resultsUrl($test) }}" wire:navigate class="flex min-h-11 items-center gap-3 px-3.5 py-2.5 transition hover:bg-ink-100">
+                                    <div class="flex items-stretch">
+                                    <a href="{{ $resultsUrl($test) }}" wire:navigate class="flex min-h-11 min-w-0 flex-1 items-center gap-3 px-3.5 py-2.5 transition hover:bg-ink-100">
                                         <span class="w-5 shrink-0 text-end text-xs font-semibold tabular-nums text-ink-600">{{ $index + 1 }}</span>
                                         <span class="min-w-0 flex-1 truncate text-[13px] font-semibold text-ink">{{ $test->name }}</span>
                                         <span @class(['shrink-0 text-xs font-semibold tabular-nums', 'text-ink' => $done === $active->count(), 'text-ink-600' => $done < $active->count()])>
                                             {{ $done }} / {{ $active->count() }}
                                         </span>
                                     </a>
+                                    @if ($chartsAvailable && $done > 0)
+                                        <button type="button" wire:click="openTestChart({{ $test->id }})"
+                                            class="min-h-11 shrink-0 border-s border-ink-200 px-3 text-[11px] font-semibold uppercase tracking-label text-ink-700 transition hover:bg-ink-100 hover:text-ink"
+                                            aria-label="Graph of {{ $test->name }}">Graph</button>
+                                    @endif
+                                    </div>
                                 @else
                                     <div class="flex items-center gap-3 px-3.5 py-2.5">
                                         <span class="w-5 shrink-0 text-end text-xs font-semibold tabular-nums text-ink-600">{{ $index + 1 }}</span>
@@ -204,6 +230,52 @@
                     @endif
                 </div>
             </form>
+        </x-sheet>
+    @endif
+
+    {{-- ================= Athletes in one grade (finalised) ================= --}}
+    @if ($gradeGroup)
+        <x-sheet :title="$gradeGroup['grade']" badge="Overall grade" close="$set('gradeKey', null)">
+            <ul>
+                @foreach ($gradeGroup['results'] as $result)
+                    <li wire:key="grade-athlete-{{ $result->id }}" class="hps-row first:border-t-0">
+                        <a href="{{ route('testing.campaigns.progression.athlete', ['campaign' => $campaign->id, 'athlete' => $result->athlete_id]) }}" wire:navigate
+                            class="flex min-h-11 items-center justify-between gap-3 px-4 py-2.5 transition hover:bg-ink-100">
+                            <span class="min-w-0 truncate text-[13px] font-semibold text-ink">{{ $result->athlete->full_name }}</span>
+                            <span class="shrink-0 text-xs tabular-nums text-ink-700">
+                                {{ $result->total_percent === null ? 'ungraded' : \App\Reports\ReportFormat::percent($result->total_percent) }} · progression →
+                            </span>
+                        </a>
+                    </li>
+                @endforeach
+            </ul>
+        </x-sheet>
+    @endif
+
+    {{-- ================= One test's graph (finalised) ================= --}}
+    @if ($testChart)
+        <x-sheet :title="$testChart['test']->name" badge="Graph" close="closeChart" wide>
+            <div class="space-y-3 p-4">
+                @if (count($testChart['genders']) > 1)
+                    <div class="hps-segment w-fit" role="tablist">
+                        @foreach ($testChart['genders'] as $option)
+                            <button type="button" role="tab" wire:click="showChartGender('{{ $option['key'] }}')"
+                                aria-selected="{{ $option['key'] === $testChart['gender'] ? 'true' : 'false' }}"
+                                @class([
+                                    'border-s border-ink-400 px-3.5 py-1.5 text-xs font-semibold first:border-s-0',
+                                    'bg-ink text-white' => $option['key'] === $testChart['gender'],
+                                    'text-ink-800 hover:bg-ink-100' => $option['key'] !== $testChart['gender'],
+                                ])>{{ $option['key'] }} · {{ $option['count'] }}</button>
+                        @endforeach
+                    </div>
+                @endif
+                <x-testing.chart :svg="$testChart['svg']" natural class="!max-w-none">
+                    {{ $testChart['gender'] }} athletes, best first. The background shows the grade bands, each named in the legend.
+                </x-testing.chart>
+                @if ($testChart['note'])
+                    <p class="text-xs italic text-ink-700">{{ $testChart['note'] }}</p>
+                @endif
+            </div>
         </x-sheet>
     @endif
 

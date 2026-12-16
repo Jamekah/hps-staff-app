@@ -4,8 +4,10 @@ namespace Tests\Feature\Testing;
 
 use App\Actions\Athletes\AddMembership;
 use App\Actions\Campaigns\CreateCampaign;
+use App\Actions\Results\RecordResults;
 use App\Actions\Sessions\CreateSession;
 use App\Actions\Sessions\ManageParticipants;
+use App\Actions\Sessions\SetSessionStatus;
 use App\Enums\Gender;
 use App\Models\Athlete;
 use App\Models\Campaign;
@@ -63,6 +65,37 @@ trait BuildsTestingData
         }
 
         return $session;
+    }
+
+    /**
+     * A session with results, built through the real actions: athlete → test key → side →
+     * trials. Finalised unless told not to.
+     *
+     * @param  list<array{0: Athlete, 1: array<string, array<string, array<array-key, string>>>}>  $results
+     */
+    protected function sessionWith(User $tester, Campaign $campaign, string $date, array $results, bool $finalise = true): TestingSession
+    {
+        $session = app(CreateSession::class)->handle($tester, $campaign, ['title' => 'Session '.$date, 'session_date' => $date]);
+        app(ManageParticipants::class)->add($tester, $session, array_map(fn (array $row) => $row[0]->id, $results));
+
+        $byTest = [];
+        foreach ($results as [$athlete, $tests]) {
+            $participantId = $this->participantFor($session, $athlete)->id;
+
+            foreach ($tests as $key => $entry) {
+                $byTest[$key][$participantId] = $entry;
+            }
+        }
+
+        foreach ($byTest as $key => $entries) {
+            app(RecordResults::class)->saveTest($tester, $session, TestDefinition::query()->where('key', $key)->firstOrFail(), $entries);
+        }
+
+        if ($finalise) {
+            app(SetSessionStatus::class)->finalise($tester, $session);
+        }
+
+        return $session->fresh();
     }
 
     protected function participantFor(TestingSession $session, Athlete $athlete): SessionParticipant

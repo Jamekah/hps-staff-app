@@ -116,9 +116,13 @@ class CampaignPage extends Component
     {
         $campaign = $this->campaign()->load(['team', 'creator', 'tests.gradingScale']);
 
+        $sessions = $campaign->sessions()->ordered()->withCount('activeParticipants')->get();
+
         return view('livewire.testing.campaign-page', [
             'campaign' => $campaign,
-            'sessions' => $campaign->sessions()->ordered()->withCount('activeParticipants')->get(),
+            'sessions' => $sessions,
+            // Progression reads finalised sessions only, so the link appears with the first one.
+            'hasFinalised' => $sessions->contains(fn (TestingSession $session) => $session->isFinalised()),
             'teamSize' => count($this->teamAthleteIds($campaign)),
             'canUpdate' => $this->user()->can('update', $campaign),
             'canAddSession' => $campaign->isActive() && $campaign->tests->isNotEmpty() && $this->user()->can('create', [TestingSession::class, $campaign]),

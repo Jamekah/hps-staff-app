@@ -11,7 +11,9 @@ use App\Models\SessionParticipant;
 use App\Models\TestingSession;
 use App\Models\TestResult;
 use App\Models\User;
+use App\Testing\ProgressionViews;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
@@ -21,8 +23,9 @@ use Livewire\Component;
 
 /**
  * One testing session: who is taking part, how far each test has got, and finalise / reopen.
- * Ported from the Hub's Sessions\Show without age groups (HPS tests adults only) and, until
- * Release B, without its charts.
+ * Ported from the Hub's Sessions\Show without age groups (HPS tests adults only). Once the
+ * session is finalised it also shows the grade spread (each bar opens its athletes), a graph per
+ * test with its grade bands, one gender at a time, and the PDF report.
  */
 #[Layout('layouts.app')]
 class SessionPage extends Component
@@ -43,6 +46,15 @@ class SessionPage extends Component
     public bool $showReopenSheet = false;
 
     public string $reopenReason = '';
+
+    /** The grade whose athletes are listed in the sheet ("very-good", "ungraded"). */
+    public ?string $gradeKey = null;
+
+    /** The test whose graph is open (finalised sessions only). */
+    public ?int $chartTestId = null;
+
+    /** The gender shown in that graph; null = the larger group. */
+    public ?string $chartGender = null;
 
     public function mount(int $campaign, int $session): void
     {
@@ -152,7 +164,35 @@ class SessionPage extends Component
         session()->flash('status', __('Session reopened for corrections. Finalise it again when you are done.'));
     }
 
-    public function render(): View
+    public function openGrade(string $key): void
+    {
+        abort_unless($this->session()->isFinalised(), 403);
+
+        $this->gradeKey = $key;
+    }
+
+    public function openTestChart(int $testId): void
+    {
+        $session = $this->session();
+        abort_unless($session->isFinalised(), 403);
+        abort_unless($session->campaign->tests()->whereKey($testId)->exists(), 404);
+
+        $this->chartTestId = $testId;
+        $this->chartGender = null;
+    }
+
+    public function showChartGender(string $gender): void
+    {
+        $this->chartGender = $gender;
+    }
+
+    public function closeChart(): void
+    {
+        $this->chartTestId = null;
+        $this->chartGender = null;
+    }
+
+    public function render(ProgressionViews $views): View
     {
         $session = $this->session()->load(['campaign.team', 'campaign.tests', 'creator']);
         $rows = $session->participants()->with('athlete')->get()
@@ -173,6 +213,10 @@ class SessionPage extends Component
             ->groupBy('test_definition_id')
             ->pluck('done', 'test_definition_id');
 
+        // Finalised sessions only: the grade spread, the athletes behind each bar, a test's graph.
+        $analysis = $session->isFinalised() ? $views->session($session) : ['chartsAvailable' => false, 'distributionChart' => null, 'gradeGroups' => collect(), 'results' => collect()];
+        $chartTest = $analysis['chartsAvailable'] && $this->chartTestId !== null ? $session->campaign->tests->firstWhere('id', $this->chartTestId) : null;
+
         return view('livewire.testing.session-page', [
             'session' => $session,
             'campaign' => $session->campaign,
@@ -183,15 +227,19 @@ class SessionPage extends Component
             'addable' => $this->showAddSheet ? $this->addable() : collect(),
             'editable' => ! $session->isFinalised() && $this->user()->can('update', $session),
             'canReopen' => $session->isFinalised() && $this->user()->can('reopen', $session),
+            'chartsAvailable' => $analysis['chartsAvailable'],
+            'distributionChart' => $analysis['distributionChart'],
+            'gradeGroup' => $this->gradeKey === null ? null : $analysis['gradeGroups']->get($this->gradeKey),
+            'testChart' => $chartTest === null ? null : $views->testChart($chartTest, $analysis['results'], $this->chartGender),
         ]);
     }
 
     /**
      * Active team members not already active in this session.
      *
-     * @return \Illuminate\Database\Eloquent\Collection<int, Athlete>
+     * @return Collection<int, Athlete>
      */
-    private function addable(): \Illuminate\Database\Eloquent\Collection
+    private function addable(): Collection
     {
         $session = $this->session();
 

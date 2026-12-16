@@ -1466,5 +1466,86 @@ back to `main`, `renttrack_png` and `hps_staff_app`.
 ### Before the Release A merge
 
 - ~~Check the migrations on the production cluster~~ — done, above.
-- Take a database snapshot before merging.
-- Set `TESTING_OWNER_EMAIL` in Laravel Cloud's environment.
+- Take a database snapshot before merging — Claude takes it at merge time
+  (`cloud database-snapshot:create <cluster> --description="Before Phase 7A merge"`).
+- ~~Set `TESTING_OWNER_EMAIL` in Laravel Cloud's environment~~ — set by Jason;
+  the key is present on production (2026-12-17).
+
+## Phase 7 — Testing, Release B 🟡 (branch `phase-7b-testing-analysis`)
+
+### Step 4 — Progression, graphs and PDF reports (2026-12-17)
+
+**Branch.** Cut from `phase-7a-testing`, not `main`: Release A is unmerged and
+step 4 reads its results. Merge Release A first; this branch then carries only
+step 4 onwards.
+
+**Built**
+- **Progression** (`App\Testing\Progression`, copied from the Hub): finalised
+  sessions only; an athlete's first graded result is their baseline (a late
+  entrant gets their own); each test compares with its own last graded result;
+  points changes in halves; raw changes are direction-aware (a faster sprint is
+  "improved"). "Ideal" = every test ≥ 5/7 of its maximum, overall Good–Excellent,
+  and progressing or baseline. Nothing crosses campaigns.
+- **Pages:** `/testing/campaigns/{c}/progression` (athletes × finalised
+  sessions: Total %, grade, change or Baseline; latest session's grade chart)
+  and `…/progression/{athlete}` (trend chart, per-test chart of the last 4
+  sessions with series toggles, sessions list with ★ Ideal, per-test detail,
+  Download PDF). The campaign page links to Progression once a session is
+  finalised.
+- **Finalised session page:** an "Overall grades" panel — tapping a bar (or
+  Enter/Space on it) opens that grade's athletes, best first, each linking to
+  their progression — a **Graph** button per recorded test (a sheet with the
+  gender's grade bands behind the results, best first, Male / Female tabs, the
+  larger group first), and Download PDF. Sessions in progress show none of it;
+  the Livewire actions refuse it server-side (403) and refuse tests outside the
+  battery (404).
+- **Charts** (`App\Charts\{SvgCharts, TestingCharts, ChartTheme}`): pure SVG,
+  PDF-safe, 360-wide viewBox. **Light only** (no dark theme in HPS). Everything
+  is neutral ink; grade colours appear only on grades and bands, and always
+  with the grade's name beside them.
+- **PDFs** (`App\Reports\{ReportPdf, TestingReports, ReportFormat}`,
+  `resources/views/reports/*`): A4, DejaVu, remote and PHP off, the HPS logo
+  from `public/images/logo.png` (a missing or unreadable logo is skipped, never
+  fatal). Cohort labels are the gender only; "Open" is never printed.
+- **Delivery** (`TestingReportController`): on S3 (Cloud's private bucket) the
+  PDF is stored under `testing-reports/{40 random chars}.pdf` and the browser is
+  redirected to a **5-minute** signed URL — the Android app cannot save a
+  download from the app's own address. Elsewhere it streams with
+  `Cache-Control: no-store, private`. A session in progress is refused (403); an
+  athlete with no finalised result in the campaign is 404. Each download writes
+  `testing_report.downloaded` to the Testing log **after** the render.
+- **`testing:prune-reports`**, hourly: deletes stored reports older than an hour.
+- **Package:** `barryvdh/laravel-dompdf` ~3.1.2 (3.1.2 installed, dompdf 3.1.6).
+  `composer audit` reports the same 73 advisories across 15 packages as before
+  it was added; none is in dompdf or its dependencies.
+
+**Performance** (40 athletes × all 18 tests, one session, local PHP 8.4):
+data 0.12 s, render **5.1–5.2 s**, 41 pages, 205 KB. dompdf holds the whole
+document in memory: about **140 MB above the request's own** — past PHP's
+default 128 MB, where it failed. `ReportPdf` therefore raises `memory_limit` to
+512M for the request that renders (never lowers it). 5 s is acceptable for an
+on-demand download, so there is **no queue**; revisit if squads grow well past 40.
+
+**Deliberate deviations**
+- No organisation anywhere (single-tenant); `TestingAudit::record()` has no
+  organisation argument.
+- No dark theme, no `BrandPalette`: a fixed ink palette in `ReportPdf::PALETTE`.
+- Report content is tested on the HTML dompdf renders from
+  (`ReportPdf::html()`), since dompdf compresses its text; the PDF itself is
+  checked for `%PDF-` and size. (The Hub used a PDF parser package; HPS does not
+  add one.)
+
+**Verified**
+- `php artisan test`: **576 passed (3780 assertions)**, up from 534 — 42 new:
+  progression (10), charts (7, a plain unit test with no app booted), session
+  graphs (6), reports (11) and the four new routes in the access test (8:
+  guest → login; plain staff and clinic-only staff → 403).
+- Holly's Release A result appears in progression (78.6% Very Good, Baseline)
+  and in her PDF with no re-entry.
+- Browser, at 1280 and 380 px, on a local copy with two finalised sessions:
+  progression table and changes, late-entrant baseline, athlete page charts and
+  detail, grade-bar sheet, graph sheet with gender tabs, Download PDF. Both PDFs
+  rendered and inspected page by page.
+- **Not checked:** the PDF download inside the Android app — it needs a deploy
+  (the signed-URL path only exists on Cloud's bucket).
+

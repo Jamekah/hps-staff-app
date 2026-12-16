@@ -88,3 +88,34 @@
         }
     }
 }
+
+/*
+ * Testing charts (x-testing.chart). The SVG is drawn on the server and is complete without
+ * JavaScript; the page only dims the marks you are not pointing at, hides a session's bars when
+ * its toggle is off, and shows a focus ring on the grade bars that open their athletes.
+ */
+[data-chart] [data-mark] {
+    transition: opacity 150ms;
+}
+
+[data-chart] svg:has([data-mark]:hover) [data-mark]:not(:hover) {
+    opacity: 0.45;
+}
+
+[data-chart] [data-grade] {
+    cursor: pointer;
+}
+
+[data-chart] [data-grade]:focus-visible {
+    outline: 2px solid #201e1d;
+    outline-offset: 2px;
+}
+
+[data-chart-hidden~="s0"] [data-series="0"],
+[data-chart-hidden~="s1"] [data-series="1"],
+[data-chart-hidden~="s2"] [data-series="2"],
+[data-chart-hidden~="s3"] [data-series="3"],
+[data-chart-hidden~="s4"] [data-series="4"],
+[data-chart-hidden~="s5"] [data-series="5"] {
+    display: none;
+}

@@ -39,6 +39,10 @@ class TestingRoutesTest extends TestCase
             'edit campaign' => ['/testing/campaigns/{campaign}/edit'],
             'a session' => ['/testing/campaigns/{campaign}/sessions/{session}'],
             'results' => ['/testing/campaigns/{campaign}/sessions/{session}/results'],
+            'progression' => ['/testing/campaigns/{campaign}/progression'],
+            'athlete progression' => ['/testing/campaigns/{campaign}/progression/{athlete}'],
+            'session report' => ['/testing/campaigns/{campaign}/sessions/{session}/report.pdf'],
+            'athlete report' => ['/testing/campaigns/{campaign}/progression/{athlete}/report.pdf'],
         ];
     }
 
@@ -49,7 +53,8 @@ class TestingRoutesTest extends TestCase
         $campaign = app(CreateCampaign::class)->handle($tester, $team, ['name' => 'Pre-season'], [TestDefinition::query()->value('id')]);
         $session = app(CreateSession::class)->handle($tester, $campaign, ['title' => 'Baseline', 'session_date' => '2027-01-11']);
 
-        return strtr($pattern, ['{team}' => $team->id, '{campaign}' => $campaign->id, '{session}' => $session->id]);
+        // Access is checked before the athlete is looked up, so any id shows the refusal.
+        return strtr($pattern, ['{team}' => $team->id, '{campaign}' => $campaign->id, '{session}' => $session->id, '{athlete}' => 1]);
     }
 
     #[DataProvider('routesUnderTesting')]

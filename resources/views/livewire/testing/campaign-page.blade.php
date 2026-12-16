@@ -46,7 +46,11 @@
                 <div class="hps-panel">
                     <div class="hps-panel-head">
                         <h3 class="text-sm font-bold tracking-tight text-ink">Sessions</h3>
-                        <span class="hps-label">{{ $sessions->count() }}</span>
+                        @if ($hasFinalised)
+                            <a href="{{ route('testing.campaigns.progression', $campaign) }}" wire:navigate class="{{ $link }}">Progression →</a>
+                        @else
+                            <span class="hps-label">{{ $sessions->count() }}</span>
+                        @endif
                     </div>
 
                     @forelse ($sessions as $session)
