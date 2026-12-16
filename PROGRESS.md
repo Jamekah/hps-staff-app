@@ -1415,8 +1415,56 @@ guidance yet" until the owner writes some.
   cleared a planted draft. No horizontal overflow; fields 44px high.
   Desktop layout checked at 1280px.
 
+### Verified on the production cluster (2026-12-16)
+
+With Jason's go-ahead, the eight Phase 7 migrations were run against a
+throwaway schema `hps_p7_check` on the production cluster (`db-a1472ed5…`),
+then the schema was dropped. Production's own `hps_staff_app` was only read
+(counts and versions), never written to.
+
+**The cluster now runs MySQL 8.4.7**, not the 8.0.39 recorded in Phase 6 — it
+has been upgraded since. The check ran on the engine production uses today.
+
+Method (Phase 6's, extended because the seed migration needs application code
+production doesn't have yet):
+1. `cloud database:create` the scratch schema. A direct connection from here
+   is refused (Phase 6 found the same), so everything runs in the production
+   container through `cloud tinker`.
+2. Shipped the 8 migrations, the 86 new `app/` classes and `config/testing.php`
+   as a base64 tarball (sha1 checked at both ends) to `/tmp`, with a runner that
+   autoloads them, **points the default connection at the scratch schema and
+   stops if `database()` is anything else**.
+3. Built production's current schema there from the container's own 17
+   migrations, added 15 synthetic users (3 roster-only, null email), then ran
+   the Phase 7 batch exactly as a deploy would.
+
+Results on 8.4.7:
+- All 8 migrations ran clean (the seed in about 1s); 41 tables.
+- `users.can_test` is `tinyint(1)`, NOT NULL, default 0; all 15 rows kept, none
+  switched on.
+- 3 scales, 16 scale bands, 2 cohorts, 18 tests, **36 active sets**, 228 bands,
+  one `benchmark_seed.run` in the Testing log. A second seed run created
+  nothing (all 36 "unchanged").
+- `active_slot` is a STORED generated column under the unique
+  `benchmark_sets_one_active`; a second active set for one test × cohort is
+  refused (errno 1062).
+- Every foreign key into `users` has the intended rule: teams, athletes
+  (`created_by`, `adult_confirmed_by`), campaigns, testing sessions and the
+  Testing log actor RESTRICT; `graded_by`, `added_by` and benchmark
+  `created_by` SET NULL. Deleting a team's author or a log actor is refused by
+  MySQL (errno 1451).
+- Holly graded on MySQL: 11 / 14 = **78.6% Very Good**; a 1.520 s male 10 m
+  sprint is Acceptable.
+- `migrate:rollback` of the batch ran clean (back to 23 tables, 17 migrations,
+  `can_test` gone, users intact) and the batch re-applied clean.
+  **Once real results exist, recover with a snapshot, not a rollback** — the
+  rollback drops every Testing table.
+
+Cleaned up: the container files removed, the schema dropped, and the cluster
+back to `main`, `renttrack_png` and `hps_staff_app`.
+
 ### Before the Release A merge
 
-- **Check the migrations on the production cluster's MySQL 8.0.39** — only with
-  Jason's go-ahead, in a throwaway schema, never the live one.
+- ~~Check the migrations on the production cluster~~ — done, above.
+- Take a database snapshot before merging.
 - Set `TESTING_OWNER_EMAIL` in Laravel Cloud's environment.
