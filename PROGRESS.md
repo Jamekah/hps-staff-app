@@ -1466,5 +1466,179 @@ back to `main`, `renttrack_png` and `hps_staff_app`.
 ### Before the Release A merge
 
 - ~~Check the migrations on the production cluster~~ — done, above.
-- Take a database snapshot before merging.
-- Set `TESTING_OWNER_EMAIL` in Laravel Cloud's environment.
+- ~~Take a database snapshot before merging~~ — taken at merge time, below.
+- ~~Set `TESTING_OWNER_EMAIL` in Laravel Cloud's environment~~ — set by Jason;
+  the key is present on production (2026-12-17).
+
+### Deployed (2026-12-17)
+
+- **Snapshot first:** `before-phase-7a-merge`
+  (`db-snapshot-a37a9160-bf45-429e-864c-001183b3d597`, 91 MB) on the production
+  cluster, status *available* at 00:43 UTC, before anything reached main.
+  **Recover with this snapshot, not a rollback** — the rollback drops every
+  Testing table.
+- **CI blocker, fixed in the PR:** upstream deleted every 0.7.x release of
+  `laravel/cloud-cli` (tags and commits gone; the locked v0.7.8 download 404s)
+  and Packagist doesn't list 0.8 yet. CI installs dev packages, so it failed
+  before running a test. `laravel/cloud-cli` is dropped from `require-dev`
+  (`087aa1e`); production builds with `--no-dev` and was never affected. The CLI
+  is still installed locally in `vendor/` (removed with `--no-install`), but a
+  fresh `composer install` will remove it. **Re-add it** (`^0.8`) once
+  Packagist carries 0.8.
+- Merged to main as PR #9 (merge commit `ea256a7`) after CI went green on
+  PHP 8.4 and 8.5. Deployment `depl-a37a95ea…` succeeded in **1m20s** via
+  push-to-deploy.
+- The deploy ran all 8 Testing migrations, the adult benchmark seed in 3 s.
+- Live: `/login` 200; `/testing` redirects a signed-out visitor to login;
+  `/testing/benchmarks` is 404 (Release B, not deployed).
+- **Not checked on production:** row counts (36 active sets etc.) and the
+  screens signed in — the data matched exactly in the throwaway-schema check
+  above, on the same MySQL 8.4.7.
+
+## Phase 7 — Testing, Release B 🟡 (branch `phase-7b-testing-analysis`)
+
+### Step 4 — Progression, graphs and PDF reports (2026-12-17)
+
+**Branch.** Cut from `phase-7a-testing`, not `main`, because step 4 reads Release A's
+results. Release A is now merged and main has been merged back in, so this branch
+carries only step 4 onwards.
+
+**Built**
+- **Progression** (`App\Testing\Progression`, copied from the Hub): finalised
+  sessions only; an athlete's first graded result is their baseline (a late
+  entrant gets their own); each test compares with its own last graded result;
+  points changes in halves; raw changes are direction-aware (a faster sprint is
+  "improved"). "Ideal" = every test ≥ 5/7 of its maximum, overall Good–Excellent,
+  and progressing or baseline. Nothing crosses campaigns.
+- **Pages:** `/testing/campaigns/{c}/progression` (athletes × finalised
+  sessions: Total %, grade, change or Baseline; latest session's grade chart)
+  and `…/progression/{athlete}` (trend chart, per-test chart of the last 4
+  sessions with series toggles, sessions list with ★ Ideal, per-test detail,
+  Download PDF). The campaign page links to Progression once a session is
+  finalised.
+- **Finalised session page:** an "Overall grades" panel — tapping a bar (or
+  Enter/Space on it) opens that grade's athletes, best first, each linking to
+  their progression — a **Graph** button per recorded test (a sheet with the
+  gender's grade bands behind the results, best first, Male / Female tabs, the
+  larger group first), and Download PDF. Sessions in progress show none of it;
+  the Livewire actions refuse it server-side (403) and refuse tests outside the
+  battery (404).
+- **Charts** (`App\Charts\{SvgCharts, TestingCharts, ChartTheme}`): pure SVG,
+  PDF-safe, 360-wide viewBox. **Light only** (no dark theme in HPS). Everything
+  is neutral ink; grade colours appear only on grades and bands, and always
+  with the grade's name beside them.
+- **PDFs** (`App\Reports\{ReportPdf, TestingReports, ReportFormat}`,
+  `resources/views/reports/*`): A4, DejaVu, remote and PHP off, the HPS logo
+  from `public/images/logo.png` (a missing or unreadable logo is skipped, never
+  fatal). Cohort labels are the gender only; "Open" is never printed.
+- **Delivery** (`TestingReportController`): on S3 (Cloud's private bucket) the
+  PDF is stored under `testing-reports/{40 random chars}.pdf` and the browser is
+  redirected to a **5-minute** signed URL — the Android app cannot save a
+  download from the app's own address. Elsewhere it streams with
+  `Cache-Control: no-store, private`. A session in progress is refused (403); an
+  athlete with no finalised result in the campaign is 404. Each download writes
+  `testing_report.downloaded` to the Testing log **after** the render.
+- **`testing:prune-reports`**, hourly: deletes stored reports older than an hour.
+- **Package:** `barryvdh/laravel-dompdf` ~3.1.2 (3.1.2 installed, dompdf 3.1.6).
+  `composer audit` reports the same 73 advisories across 15 packages as before
+  it was added; none is in dompdf or its dependencies.
+
+**Performance** (40 athletes × all 18 tests, one session, local PHP 8.4):
+data 0.12 s, render **5.1–5.2 s**, 41 pages, 205 KB. dompdf holds the whole
+document in memory: about **140 MB above the request's own** — past PHP's
+default 128 MB, where it failed. `ReportPdf` therefore raises `memory_limit` to
+512M for the request that renders (never lowers it). 5 s is acceptable for an
+on-demand download, so there is **no queue**; revisit if squads grow well past 40.
+
+**Deliberate deviations**
+- No organisation anywhere (single-tenant); `TestingAudit::record()` has no
+  organisation argument.
+- No dark theme, no `BrandPalette`: a fixed ink palette in `ReportPdf::PALETTE`.
+- Report content is tested on the HTML dompdf renders from
+  (`ReportPdf::html()`), since dompdf compresses its text; the PDF itself is
+  checked for `%PDF-` and size. (The Hub used a PDF parser package; HPS does not
+  add one.)
+
+**Verified**
+- `php artisan test`: **576 passed (3780 assertions)**, up from 534 — 42 new:
+  progression (10), charts (7, a plain unit test with no app booted), session
+  graphs (6), reports (11) and the four new routes in the access test (8:
+  guest → login; plain staff and clinic-only staff → 403).
+- Holly's Release A result appears in progression (78.6% Very Good, Baseline)
+  and in her PDF with no re-entry.
+- Browser, at 1280 and 380 px, on a local copy with two finalised sessions:
+  progression table and changes, late-entrant baseline, athlete page charts and
+  detail, grade-bar sheet, graph sheet with gender tabs, Download PDF. Both PDFs
+  rendered and inspected page by page.
+- **Not checked:** the PDF download inside the Android app — it needs a deploy
+  (the signed-URL path only exists on Cloud's bucket).
+
+
+### Step 5 — The owner's benchmark editor (2026-12-17)
+
+**Built**
+- **Where:** a **Benchmarks** tab in Testing, shown to the owner alone, with four
+  sections: Benchmarks · Tests · Scales · History (`/testing/benchmarks/…`). No
+  change to the main navigation.
+- **Owner check in three places.** The route group is
+  `can:manage-benchmarks` + `password.confirm`; every component re-checks on
+  every Livewire request (`RequiresBenchmarkOwner`, a `boot` hook); and the
+  catalogue services (`App\Testing\Catalogue\{BenchmarkCatalogue,
+  TestCatalogue, GradingCatalogue}`) call `Gate::authorize('manage-benchmarks')`
+  before any write. A second super admin is refused at all three; with
+  `TESTING_OWNER_EMAIL` blank nobody gets in, and an editor already open stops
+  working on its next request.
+- **Benchmarks:** a test × Female/Male grid of the version in use. A cell opens
+  the editor: each grade's From/To (lowest results first, half-open bands),
+  a note, and **Publish version N**. Publishing goes through
+  `BenchmarkSetValidator` and the copy-on-write writer — a new version, the old
+  one superseded and kept. Identical bands write nothing. Errors (gaps,
+  overlaps, decimals) show on the row. Every earlier version is listed with
+  **Copy this version into the form**, which is how one is restored (as a new
+  version). **No retire button.** Campaigns keep the versions they pinned;
+  campaigns created afterwards use the new one (tested end to end).
+- **Tests:** list, add, edit, switch on/off. Built-in tests are never deleted;
+  nor is any test in a campaign battery or with benchmark history ("switch it
+  off instead"). While a test has active benchmarks, what grading depends on
+  (scale, direction and unit) is locked. Guidance — what it measures, how
+  to run it, a sample image, a video link — shows in the campaign builder.
+- **Guidance image** (`App\Testing\TestGuidanceImage`): JPG/PNG/WebP up to
+  2 MB, stored on the **private default disk** under `testing-guidance/{test}/`.
+  The browser loads it from `/testing/tests/{test}/image` (anyone with
+  `use-testing`): a **5-minute signed URL** on S3, streamed locally. Replacing or
+  removing it deletes the old file.
+- **Scales:** add and edit grading scales (name, labels-only or points, bands
+  worst first). A scale grading active tests can't be switched off; one grading
+  active benchmarks keeps its type, maximum and bands ("create a new scale
+  instead"); built-in scales and scales in use are never deleted. The seven
+  grade names and colours are shown **read-only**.
+- **History** (`App\Testing\AuditHistory` turns log entries into words): newest
+  first — who, what, old → new, when (PNG time), with the note. Catalogue changes
+  by default; **Everything** adds finalising, reopening and report downloads.
+  Cohorts are named by gender only, never "Open".
+- **No new migrations.** No cohort management (there are two cohorts).
+
+**Deliberate deviations from the Hub**
+- No public bucket: the Hub's sample images were public; HPS keeps them private
+  and serves them through the app.
+- No vocabulary-tier editing, cohort editing, retire, derivation or seed-run
+  screens: HPS has one fixed vocabulary, two cohorts and one owner.
+- No two-factor check (the Hub's super-admin writes needed 2FA); HPS uses
+  password confirmation instead.
+- Messages say "built-in" and "switch off" rather than "system" and
+  "deactivate", matching the rest of HPS.
+
+**Verified**
+- `php artisan test`: **609 passed (3993 assertions)**, up from 576 — 33 new:
+  `BenchmarkEditorTest` (27, including every route for owner, second super
+  admin, admin, tester, staff and guest) and `CatalogueEditorTest` (6, ported
+  from the Hub's test-definition, grading-config and audit-sweep tests); the old
+  "Benchmarks tab not offered yet" test became "shown to the owner alone".
+- Browser, at 1280 and 380 px, on the local copy with
+  `TESTING_OWNER_EMAIL` set to the preview super admin: password confirmation,
+  grid, editor (an overlap refused on its row, then version 2 published),
+  History showing old → new bands, Tests, a test edit with an image upload,
+  Scales, and the image in the campaign builder. Two layout fixes came out of
+  it: the Testing tab bar now fits four tabs at 380 px, and the sections row no
+  longer shows a stray scrollbar.
+- **Not checked:** the signed-URL image path on Cloud's bucket (needs a deploy).

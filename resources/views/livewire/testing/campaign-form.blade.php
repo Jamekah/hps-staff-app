@@ -155,7 +155,7 @@
                             @foreach ($catalogue as $test)
                                 @php
                                     $chosen = in_array($test->id, $battery, true);
-                                    $hasGuidance = $test->description || $test->instructions || $test->video_tutorial_url;
+                                    $hasGuidance = $test->description || $test->instructions || $test->video_tutorial_url || $test->sample_image_path;
                                 @endphp
                                 <li wire:key="catalogue-{{ $test->id }}" class="hps-row p-3.5 first:border-t-0">
                                     <div class="flex items-start justify-between gap-3">
@@ -190,6 +190,10 @@
                                                         <div class="hps-label">How to run it</div>
                                                         <p class="whitespace-pre-line break-words text-ink-900">{{ $test->instructions }}</p>
                                                     </div>
+                                                @endif
+                                                @if ($test->sample_image_path)
+                                                    <img src="{{ \App\Testing\TestGuidanceImage::url($test) }}" alt="Sample image for {{ $test->name }}" loading="lazy"
+                                                        class="max-h-56 rounded-lg border border-ink-200 bg-white">
                                                 @endif
                                                 @if ($test->video_tutorial_url)
                                                     <a href="{{ $test->video_tutorial_url }}" target="_blank" rel="noopener noreferrer"

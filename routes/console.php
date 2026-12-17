@@ -20,3 +20,8 @@ Schedule::command('clinic:notify-upcoming')
 Schedule::command('clinic:prompt-status')
     ->everyFifteenMinutes()
     ->timezone('Pacific/Port_Moresby');
+
+// Testing PDFs wait in private storage for their 5-minute signed link; clear them hourly.
+Schedule::command('testing:prune-reports')
+    ->hourly()
+    ->timezone('Pacific/Port_Moresby');

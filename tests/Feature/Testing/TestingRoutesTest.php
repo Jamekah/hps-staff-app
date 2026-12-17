@@ -39,6 +39,10 @@ class TestingRoutesTest extends TestCase
             'edit campaign' => ['/testing/campaigns/{campaign}/edit'],
             'a session' => ['/testing/campaigns/{campaign}/sessions/{session}'],
             'results' => ['/testing/campaigns/{campaign}/sessions/{session}/results'],
+            'progression' => ['/testing/campaigns/{campaign}/progression'],
+            'athlete progression' => ['/testing/campaigns/{campaign}/progression/{athlete}'],
+            'session report' => ['/testing/campaigns/{campaign}/sessions/{session}/report.pdf'],
+            'athlete report' => ['/testing/campaigns/{campaign}/progression/{athlete}/report.pdf'],
         ];
     }
 
@@ -49,7 +53,8 @@ class TestingRoutesTest extends TestCase
         $campaign = app(CreateCampaign::class)->handle($tester, $team, ['name' => 'Pre-season'], [TestDefinition::query()->value('id')]);
         $session = app(CreateSession::class)->handle($tester, $campaign, ['title' => 'Baseline', 'session_date' => '2027-01-11']);
 
-        return strtr($pattern, ['{team}' => $team->id, '{campaign}' => $campaign->id, '{session}' => $session->id]);
+        // Access is checked before the athlete is looked up, so any id shows the refusal.
+        return strtr($pattern, ['{team}' => $team->id, '{campaign}' => $campaign->id, '{session}' => $session->id, '{athlete}' => 1]);
     }
 
     #[DataProvider('routesUnderTesting')]
@@ -104,16 +109,17 @@ class TestingRoutesTest extends TestCase
         }
     }
 
-    public function test_the_benchmarks_tab_is_not_offered_yet_even_to_the_owner(): void
+    public function test_the_benchmarks_tab_shows_for_the_owner_alone(): void
     {
         config(['testing.owner_email' => 'owner@hps.test']);
         $owner = User::factory()->superAdmin()->create(['email' => 'owner@hps.test']);
+        $otherSuperAdmin = User::factory()->superAdmin()->create();
 
-        $this->actingAs($owner)->get('/testing/teams')
-            ->assertOk()
-            ->assertSee('Campaigns')
-            ->assertDontSee('Benchmarks')
-            ->assertDontSee('/testing/benchmarks');
+        $this->actingAs($owner)->get('/testing/teams')->assertOk()->assertSee(route('testing.benchmarks'));
+
+        foreach ([$otherSuperAdmin, User::factory()->admin()->create(), User::factory()->tester()->create()] as $user) {
+            $this->actingAs($user)->get('/testing/teams')->assertOk()->assertDontSee(route('testing.benchmarks'))->assertDontSee('Benchmarks');
+        }
     }
 
     public function test_the_navigation_shows_testing_only_to_those_who_can_use_it(): void
