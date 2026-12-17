@@ -35,6 +35,7 @@ class UserFactory extends Factory
             'login_enabled' => true,
             'can_book' => false,
             'is_clinician' => false,
+            'can_test' => false,
             'remember_token' => Str::random(10),
         ];
     }
@@ -83,6 +84,14 @@ class UserFactory extends Factory
     {
         return $this->state(fn (array $attributes) => [
             'is_clinician' => true,
+        ]);
+    }
+
+    /** Staff member granted Testing (testers enter teams, athletes and results). */
+    public function tester(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'can_test' => true,
         ]);
     }
 

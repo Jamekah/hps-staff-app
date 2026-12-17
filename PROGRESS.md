@@ -16,6 +16,7 @@ Spec: `../CLAUDE.md` (build specification). Repo: https://github.com/Jamekah/hps
 | 6. Staff Availability | Leave records, roster-only staff, leave in the conflict engine | ✅ Live in production |
 | 6.1 Leave stats & allowances | Annual/sick allowances, stats panel, clinic services on deploy | ✅ Live in production |
 | Continuous integration | GitHub Actions runs the suite on PHP 8.4 and 8.5 for every PR | ✅ Live on `main` |
+| 7. Testing — Release A (steps 1–3) | Engine, adult benchmarks, schema, gates; testers, teams, athletes; campaigns, sessions, result entry | 🟡 Built on `phase-7a-testing`, not merged |
 
 **Everything below is verified working in production as of 2026-07-18.** Cloud
 infrastructure configured by Jason: MySQL, object-storage bucket, queue worker,
@@ -1202,3 +1203,268 @@ would destroy clinical records.
 provider), a clinician holding appointments, the counted wording, the content
 being left intact, and deactivation still being available when deletion is not.
 `ProfileTest` lost its two self-delete tests and gained the guard.
+
+---
+
+## Phase 7 — Testing, Release A 🟡 (2026-12-16, branch `phase-7a-testing`)
+
+Athlete physical testing, ported from the PNG Sporting Hub (read-only source,
+commit `08c71fe`) and cut down to what HPS needs: **adults only**, no
+organisations, no sharing, no two-factor checks. See `../PHASE-7-BRIEF.md`.
+Step 1 is the foundation (below); step 2 adds the Testers, Teams and Athletes
+screens; step 3 adds campaigns, sessions and result entry, which completes
+Release A. Not merged: merging `main` deploys.
+
+### Built
+
+- **Grading engine, copied unchanged** — `app/Grading/Engine/*` and the
+  catalogue services around it (`BenchmarkResolver`, `BenchmarkSetValidator`,
+  `BenchmarkSetWriter`, `CampaignPinResolver`, `GradingScaleValidator`,
+  `TestDefinitionValidator`, `TrialLayout`, `Hps/*`), the catalogue models and
+  their enums, and `docs/hps-performance-engine-schema.md`. Byte-identical to the
+  Hub, checked with `cmp`. `ResolvesBenchmarks` is bound to `BenchmarkResolver`.
+- **Adapted ports** — `Athlete`, `Team`, `Membership`, `Campaign`,
+  `TestingSession`, `SessionParticipant`, `AthleteSessionResult`, `AuditLog`
+  (table `testing_audit_logs`), `Cohort` (label is the gender alone). Organisation
+  scoping, dates of birth, consents, publishing and the 25-member cap are gone.
+  `AgeGroup` has a single case, `Open`.
+- **`App\Testing\TestingAudit`** — the one writer for the append-only Testing log
+  (actions, plus `recordSeedRun()` for a benchmark seed).
+- **`HpsBenchmarkSeeder`** — the 36 adult sets (18 tests × Male/Female · Open),
+  all validated before any is written; idempotent; keeps a set that has been
+  edited; refills one that was retired.
+- **Migrations** `2026_12_16_100001`–`100008`: `users.can_test`; the catalogue
+  (grade vocabulary, scales, 18 tests, 2 cohorts, versioned benchmark sets with a
+  generated `active_slot` + unique index = one active set per test × cohort);
+  teams, athletes and memberships; campaigns, battery and pins; sessions and
+  participants; results; the audit log; and a **data migration that seeds the
+  adult benchmarks on deploy** (Cloud never runs seeders) with one audit entry.
+  MySQL-only CHECKs guard every enum-ish column (12 in all).
+- **Gates** — `use-testing` (admin, super admin, or `can_test`),
+  `manage-testers` (admin, super admin) and `manage-benchmarks` (the **owner
+  only**: super admin *and* email = `TESTING_OWNER_EMAIL`, trimmed and
+  lowercased; blank config lets nobody in). `config/testing.php`;
+  `.env.example` keeps `TESTING_OWNER_EMAIL=` blank — never commit the address.
+- **`UserPolicy::setTester`** — the narrow exception that lets an admin switch
+  `can_test` on an active login account that is not an admin. `update()` is
+  unchanged: admins still cannot edit anyone who holds a login.
+- **Deletion blockers** — teams, athletes (`created_by` or
+  `adult_confirmed_by`), campaigns, sessions and testing log entries all restrict
+  a user delete and are named in `deletionBlockers()`. `added_by`, `graded_by`
+  and `benchmark_sets.created_by` null on delete instead.
+
+### Deliberate deviations
+
+- **Teams and athletes are soft-deleted** (archived). Nothing else in the app is;
+  past results must keep the athlete's name.
+- **Adults only.** No 15–18 cohort, no age derivation. An unknown age group
+  falls back to the gender's adult set, flagged; never across gender.
+- **HPS and Hub benchmarks are separate catalogues.** Nothing syncs.
+- Hub actions, progression/charts and the catalogue editor services arrive in
+  steps 3, 4 and 5.
+
+### Verified
+
+- **455 tests, 3080 assertions** — green (69 new). New files under
+  `tests/Feature/Testing/`: `GradingEngineTest` (Holly regression 11/14 = 78.6%
+  → Very Good, result rules, bilateral, aggregation, Yo-Yo adult bands),
+  `HpsBenchmarkSeedTest`, `BenchmarkBoundaryTest` (every cut of all 36 sets,
+  both sides, in thousandths), `BenchmarkSetsTest`, `CatalogueSeedTest`,
+  `TestingModelGuardsTest` (finalised results, locked battery, no deletes, pins,
+  append-only log, archived names) and `TestingAccessTest`. `DeleteUserTest`
+  gained a refusal per Testing blocker and a passing-mention case.
+- **MySQL 8.4.11** — all migrations run, the Phase 7 set rolls back and
+  re-applies, and the seed lands 36 sets / 228 bands / 1 audit entry. The
+  one-active index and the CHECKs refuse bad rows; all 12 CHECKs are enforced.
+  Run on a throwaway server and schema, then dropped; the real local database was
+  not touched.
+
+### Step 2 — Testers, Teams and Athletes (2026-12-16)
+
+**Built**
+- **Routes** under `/testing` (`testing.*`), all behind `can:use-testing`:
+  `/testing` (redirects to Teams until Campaigns arrives in step 3),
+  `/testing/teams`, `/testing/teams/{team}`, and `/testing/testers`
+  (also `can:manage-testers`). Every component authorises in `mount` and in
+  each action, and every action class authorises again through a policy.
+- **Tabs:** Teams · Testers (admins). Campaigns and Benchmarks are not shown
+  until they exist. Neutral ink throughout — no new module colour.
+- **Teams** (`App\Livewire\Testing\TeamsPage`): list with search and athlete
+  counts, add, rename, archived list with Restore. Sport is the Hub's
+  `App\Support\Sports` list (copied unchanged) plus "Other". No cap on teams.
+- **Team page** (`TeamPage`): active athletes; add new or existing; edit
+  name/gender; remove (archives the membership — re-adding reuses the same row
+  and keeps the join date); archive / restore the team. An archived team is
+  read-only. No cap on team size.
+- **Adding athletes** takes name, gender and **"This athlete is 18 or over"**,
+  nothing else. `SaveAthlete` validates all three on the server and stores
+  `adult_confirmed_at` / `adult_confirmed_by`. The sheet **stays open** after
+  each save, keeps the gender, clears the name and tick, and refocuses the name
+  field. A **same name + gender** match (case and spacing ignored) warns, lists
+  the existing athlete(s) with their teams, and offers "Same person — add them"
+  or "No, a different person — add as new". **Never blocks.** The
+  acknowledgement is cleared when the name or gender changes.
+- **Testers** (`TestersPage`, admins): active accounts that can sign in, each
+  with a `can_test` switch; admins show "Always on"; roster-only and inactive
+  staff are not listed. The switch goes through `App\Actions\Testing\SetTester`
+  → `UserPolicy::setTester`, writing `can_test` and nothing else.
+- **Users page:** a "Tester" chip beside Books / Clinician, and an "Is a
+  tester" checkbox in the super admin's edit form.
+- **Actions** (Hub names kept): `Teams\{CreateTeam, UpdateTeam, ArchiveTeam,
+  RestoreTeam, EnsureUniqueTeamName}`, `Athletes\{SaveAthlete, AddMembership,
+  DropMembership}`. Policies: `TeamPolicy`, `AthletePolicy`, `MembershipPolicy`
+  (any tester; nothing in Testing is ever force-deleted).
+
+**Navigation fix.** Measured in the browser: the nine possible links need
+563px plus gaps; with the logo, bell and name, they only fit from 1280px, and
+even staff's four links overflowed at 640–767px. The desktop bar now appears
+only where the user's own links fit — **up to five links from 1024px, six or
+more from 1280px** — with the menu button below that, and the name in the bar
+truncated at 9rem. Checked at 640 / 768 / 1024 / 1280 for staff (4 links),
+tester (5), admin (7) and super admin + clinician (9): no wrapping, no
+horizontal overflow. **Visible change:** staff on a 768–1023px screen now get
+the menu button rather than a cramped bar.
+
+**Deviation from the Hub:** archived teams keep their name reserved (one name
+per team across HPS), so a clash with an archived team says to restore it.
+The Hub let an archived team's name be reused.
+
+**Verified**
+- **496 tests, 3289 assertions** — green (41 new): `TestingRoutesTest`
+  (guests, staff and clinic staff refused on every route and component; tester
+  vs admin; nav link and breakpoint), `TeamsTest`, `AthletesTest` (tick and
+  gender enforced in the UI and the action; sheet stays open; duplicate warn →
+  same person / different person; already-on-team; remove and re-add; no age
+  group or contact fields on any page) and `TestersTest`.
+- In a browser on a throwaway SQLite copy: new team → athletes on a phone at
+  380px (no horizontal overflow, 44px targets), the duplicate warning, the
+  Testers switch, and 403s for a tester on Testers and for staff on Testing.
+
+### Step 3 — Campaigns, sessions and result entry (2026-12-16)
+
+**Built**
+- **Routes** (all behind `can:use-testing`): `/testing` now opens Campaigns;
+  `/testing/campaigns`, `…/new` (`?team=` preselects), `…/{campaign}`,
+  `…/{campaign}/edit`, `…/{campaign}/sessions/{session}` and
+  `…/sessions/{session}/results`. Tabs: Campaigns · Teams · Testers.
+- **Actions ported from the Hub**, organisation removed, row locks and
+  validation kept: `Campaigns\{CreateCampaign, UpdateCampaign,
+  UpdateCampaignBattery, ValidateCampaign, WriteBattery,
+  SnapshotBenchmarkPins}`, `Sessions\{CreateSession, ManageParticipants,
+  SetSessionStatus}`, `Results\{GradeParticipant, RecordResults}`.
+  `ManageParticipants` has no `setAgeGroup()`: every participant is Open.
+- **Policies:** `CampaignPolicy`, `TestingSessionPolicy`. Any tester works on
+  any team's campaigns. `reopen` is **admins only**. A campaign or session of an
+  archived team stays readable but cannot change.
+- **Campaigns** (`CampaignsPage`, `CampaignForm`, `CampaignPage`): active
+  first, closed behind a toggle; the builder picks up to 30 tests from the
+  catalogue (category filter, reorder, remove) and shows each test's guidance
+  where it has some. Pins are taken on create and re-taken on any battery change
+  until the first session locks it. Close / reopen a campaign. The team page
+  lists its campaigns with "+ New campaign".
+- **Sessions** (`SessionPage`): athletes with "x of N tests" and their overall
+  grade and %, per-test progress ("3 / 12") linking straight to that station,
+  add athletes (tick list with "Select all"), remove (archives; "Add back"),
+  finalise (any tester), reopen with an optional reason (admins). Both are
+  written to the Testing log.
+- **Result entry** (`SessionResultsPage`): one station at a time, ‹ › to step
+  through the battery, `inputmode="decimal"`, 44px fields, left/right rows for
+  bilateral tests, the graded outcome under each athlete after saving, and a
+  save bar that stays on screen. Read-only once finalised.
+- **Unsaved entries survive a lost connection** (`resources/js/testing-drafts.js`):
+  each keystroke stores the station's changed values in `localStorage` under
+  `hps.testing.draft:{user}:{session}:{test}` (in try/catch). The bar shows
+  "Unsaved changes (n)" and "Offline…" when the browser is offline. After a
+  reload the page offers "Restore them" / "Discard"; restoring never overwrites
+  anything typed since. A successful save (the server's `results-saved` event)
+  clears it, and so does logging out. A draft for a finalised session is shown
+  with a note that an admin must reopen it.
+
+**HPS additions to the Hub's behaviour**
+- "Add all N athletes on {team}" (ticked by default) when creating a session.
+- Session status "Open" is labelled **"In progress"**: "Open" is the Hub's
+  adult age group, which HPS never shows.
+- The save message counts athletes with a value, not every row sent.
+
+**Fixed from step 2:** the Testing tabs worked out the current tab from the
+route, which is Livewire's own on every follow-up request, so the highlight
+dropped after any search or action. Each page now passes its tab.
+
+**Not in Release A (as the brief says):** charts, progression and PDFs
+(step 4), and the benchmark editor where test guidance is written (step 5). No
+test has guidance yet — the Hub seeds none either — so the builder says "No
+guidance yet" until the owner writes some.
+
+**Verified**
+- **534 tests, 3500 assertions** — green (38 new): `CampaignsTest`,
+  `SessionsTest`, `ResultEntryTest`, plus every new route in
+  `TestingRoutesTest` (guests to login, staff and clinic staff 403).
+  - Holly through the entry screen: sit & reach 35 + jump 55 → **11 / 14 →
+    78.571% → Very Good**, stamped with the campaign's pinned sets.
+  - Blank is not done (never 0%); 0 is a result; 20.1234 and "abc" are refused,
+    nothing in that save is stored, and the typed values stay on screen.
+  - The first session locks the battery; pins survive a later benchmark edit.
+  - Finalised results can't change; a tester can't reopen (screen and action);
+    an admin reopens with a reason, the tester corrects and finalises again.
+  - No "Open" anywhere on the results page.
+- In a browser on the throwaway SQLite copy, as the tester at 380px: built a
+  4-test campaign, created a session with the whole team, entered results,
+  **reloaded without saving and restored the draft**, saw a 4-decimal value
+  refused and the draft kept, saved (draft cleared), stepped through stations
+  including the composite jump and a left/right test, finalised. Logging out
+  cleared a planted draft. No horizontal overflow; fields 44px high.
+  Desktop layout checked at 1280px.
+
+### Verified on the production cluster (2026-12-16)
+
+With Jason's go-ahead, the eight Phase 7 migrations were run against a
+throwaway schema `hps_p7_check` on the production cluster (`db-a1472ed5…`),
+then the schema was dropped. Production's own `hps_staff_app` was only read
+(counts and versions), never written to.
+
+**The cluster now runs MySQL 8.4.7**, not the 8.0.39 recorded in Phase 6 — it
+has been upgraded since. The check ran on the engine production uses today.
+
+Method (Phase 6's, extended because the seed migration needs application code
+production doesn't have yet):
+1. `cloud database:create` the scratch schema. A direct connection from here
+   is refused (Phase 6 found the same), so everything runs in the production
+   container through `cloud tinker`.
+2. Shipped the 8 migrations, the 86 new `app/` classes and `config/testing.php`
+   as a base64 tarball (sha1 checked at both ends) to `/tmp`, with a runner that
+   autoloads them, **points the default connection at the scratch schema and
+   stops if `database()` is anything else**.
+3. Built production's current schema there from the container's own 17
+   migrations, added 15 synthetic users (3 roster-only, null email), then ran
+   the Phase 7 batch exactly as a deploy would.
+
+Results on 8.4.7:
+- All 8 migrations ran clean (the seed in about 1s); 41 tables.
+- `users.can_test` is `tinyint(1)`, NOT NULL, default 0; all 15 rows kept, none
+  switched on.
+- 3 scales, 16 scale bands, 2 cohorts, 18 tests, **36 active sets**, 228 bands,
+  one `benchmark_seed.run` in the Testing log. A second seed run created
+  nothing (all 36 "unchanged").
+- `active_slot` is a STORED generated column under the unique
+  `benchmark_sets_one_active`; a second active set for one test × cohort is
+  refused (errno 1062).
+- Every foreign key into `users` has the intended rule: teams, athletes
+  (`created_by`, `adult_confirmed_by`), campaigns, testing sessions and the
+  Testing log actor RESTRICT; `graded_by`, `added_by` and benchmark
+  `created_by` SET NULL. Deleting a team's author or a log actor is refused by
+  MySQL (errno 1451).
+- Holly graded on MySQL: 11 / 14 = **78.6% Very Good**; a 1.520 s male 10 m
+  sprint is Acceptable.
+- `migrate:rollback` of the batch ran clean (back to 23 tables, 17 migrations,
+  `can_test` gone, users intact) and the batch re-applied clean.
+  **Once real results exist, recover with a snapshot, not a rollback** — the
+  rollback drops every Testing table.
+
+Cleaned up: the container files removed, the schema dropped, and the cluster
+back to `main`, `renttrack_png` and `hps_staff_app`.
+
+### Before the Release A merge
+
+- ~~Check the migrations on the production cluster~~ — done, above.
+- Take a database snapshot before merging.
+- Set `TESTING_OWNER_EMAIL` in Laravel Cloud's environment.

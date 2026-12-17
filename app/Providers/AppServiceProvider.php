@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Grading\BenchmarkResolver;
+use App\Grading\ResolvesBenchmarks;
 use App\Models\User;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
@@ -13,7 +15,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // Testing: outside a campaign, grading resolves the ACTIVE benchmark versions.
+        // Campaigns grade through their pins instead (CampaignPinResolver).
+        $this->app->bind(ResolvesBenchmarks::class, BenchmarkResolver::class);
     }
 
     /**
@@ -42,5 +46,17 @@ class AppServiceProvider extends ServiceProvider
         // manage-availability, kept separate so the two can diverge later
         // without hunting down call sites.
         Gate::define('manage-roster', fn (User $user) => $user->isAdmin());
+
+        // Testing (Phase 7): teams, athletes, campaigns, sessions, results and
+        // reports. Staff with can_test, plus every admin and the super admin.
+        Gate::define('use-testing', fn (User $user) => $user->canUseTesting());
+
+        // Switching can_test on or off, from the Testers list. Any admin.
+        Gate::define('manage-testers', fn (User $user) => $user->isAdmin());
+
+        // The Testing catalogue (benchmarks, tests, guidance, scales,
+        // vocabulary): the owner alone — super_admin AND the configured
+        // TESTING_OWNER_EMAIL. Fails closed when that is blank.
+        Gate::define('manage-benchmarks', fn (User $user) => $user->ownsBenchmarks());
     }
 }

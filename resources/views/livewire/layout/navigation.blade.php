@@ -16,6 +16,26 @@ new class extends Component
     }
 }; ?>
 
+@php
+    /*
+     * The desktop bar appears only where this user's links fit on one row; below that, the
+     * menu button. Measured (Source Sans 3, 14px): the logo and wordmark take 160px, the bell
+     * and a 9rem name about 216px, and the nine possible links 563px plus gaps.
+     *   up to 5 links (staff, testers, clinic staff)  → fits from lg (1024px)
+     *   6 or more (admins, the super admin)            → fits from xl (1280px), gaps 24px
+     * Below 1024px every role uses the menu: even staff's four links overflowed 640–767px.
+     * Tailwind needs whole class names in the source, hence the two literal sets.
+     */
+    $navUser = auth()->user();
+    $navLinkCount = 4
+        + (int) $navUser->can('use-clinic')
+        + (int) $navUser->can('view-own-appointments')
+        + (int) $navUser->can('manage-availability')
+        + (int) $navUser->can('use-testing')
+        + (int) $navUser->can('manage-users');
+    $navWide = $navLinkCount > 5;
+@endphp
+
 {{-- safe-top keeps the header clear of the phone's status bar; the white
      background extends up behind it so the band reads as part of the app. --}}
 <nav x-data="{ open: false }" class="safe-top border-b-2 border-ink bg-white">
@@ -32,7 +52,11 @@ new class extends Component
                 </div>
 
                 <!-- Navigation Links -->
-                <div class="hidden sm:ms-8 sm:flex sm:items-center sm:gap-6 lg:ms-12 lg:gap-7">
+                <div @class([
+                    'hidden',
+                    'lg:ms-12 lg:flex lg:items-center lg:gap-7' => ! $navWide,
+                    'xl:ms-12 xl:flex xl:items-center xl:gap-6' => $navWide,
+                ])>
                     <x-nav-link :href="route('calendar')" :active="request()->routeIs('calendar')" wire:navigate>
                         {{ __('Calendar') }}
                     </x-nav-link>
@@ -67,6 +91,12 @@ new class extends Component
                         </x-nav-link>
                     @endcan
 
+                    @can('use-testing')
+                        <x-nav-link :href="route('testing.index')" :active="request()->routeIs('testing.*')" wire:navigate>
+                            {{ __('Testing') }}
+                        </x-nav-link>
+                    @endcan
+
                     @can('manage-users')
                         <x-nav-link :href="route('users.index')" :active="request()->routeIs('users.*')" wire:navigate>
                             {{ __('Users') }}
@@ -76,15 +106,19 @@ new class extends Component
             </div>
 
             <!-- Settings Dropdown -->
-            <div class="hidden sm:ms-6 sm:flex sm:items-center sm:gap-4">
+            <div @class([
+                'hidden',
+                'lg:ms-6 lg:flex lg:items-center lg:gap-4' => ! $navWide,
+                'xl:ms-6 xl:flex xl:items-center xl:gap-4' => $navWide,
+            ])>
                 <livewire:notifications.notification-bell />
 
                 <x-dropdown align="right" width="48">
                     <x-slot name="trigger">
                         <button class="inline-flex items-center gap-1 text-sm font-semibold text-ink transition hover:text-accent focus:outline-none">
-                            <div x-data="{{ json_encode(['name' => auth()->user()->name]) }}" x-text="name" x-on:profile-updated.window="name = $event.detail.name"></div>
+                            <div class="max-w-[9rem] truncate" x-data="{{ json_encode(['name' => auth()->user()->name]) }}" x-text="name" x-on:profile-updated.window="name = $event.detail.name"></div>
 
-                            <svg class="h-4 w-4 fill-current" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20">
+                            <svg class="h-4 w-4 shrink-0 fill-current" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20">
                                 <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
                             </svg>
                         </button>
@@ -96,7 +130,7 @@ new class extends Component
                         </x-dropdown-link>
 
                         <!-- Authentication -->
-                        <button wire:click="logout" class="w-full text-start">
+                        <button wire:click="logout" x-on:click="window.hpsClearTestingDrafts?.()" class="w-full text-start">
                             <x-dropdown-link>
                                 {{ __('Log Out') }}
                             </x-dropdown-link>
@@ -106,9 +140,13 @@ new class extends Component
             </div>
 
             <!-- Hamburger -->
-            <div class="-me-2 flex items-center gap-2 sm:hidden">
+            <div @class([
+                '-me-2 flex items-center gap-2',
+                'lg:hidden' => ! $navWide,
+                'xl:hidden' => $navWide,
+            ])>
                 <livewire:notifications.notification-bell />
-                <button @click="open = ! open" class="inline-flex items-center justify-center p-2.5 text-ink transition hover:bg-ink-100 focus:outline-none sm:p-2" aria-label="Menu">
+                <button @click="open = ! open" class="inline-flex items-center justify-center p-2.5 text-ink transition hover:bg-ink-100 focus:outline-none" aria-label="Menu">
                     <svg class="h-6 w-6" stroke="currentColor" fill="none" viewBox="0 0 24 24">
                         <path :class="{'hidden': open, 'inline-flex': ! open }" class="inline-flex" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
                         <path :class="{'hidden': ! open, 'inline-flex': open }" class="hidden" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
@@ -119,7 +157,11 @@ new class extends Component
     </div>
 
     <!-- Responsive Navigation Menu -->
-    <div :class="{'block': open, 'hidden': ! open}" class="hidden border-t-2 border-ink sm:hidden">
+    <div :class="{'block': open, 'hidden': ! open}" @class([
+        'hidden border-t-2 border-ink',
+        'lg:hidden' => ! $navWide,
+        'xl:hidden' => $navWide,
+    ])>
         <div class="py-2">
             <x-responsive-nav-link :href="route('calendar')" :active="request()->routeIs('calendar')" wire:navigate>
                 {{ __('Calendar') }}
@@ -155,6 +197,12 @@ new class extends Component
                 </x-responsive-nav-link>
             @endcan
 
+            @can('use-testing')
+                <x-responsive-nav-link :href="route('testing.index')" :active="request()->routeIs('testing.*')" wire:navigate>
+                    {{ __('Testing') }}
+                </x-responsive-nav-link>
+            @endcan
+
             @can('manage-users')
                 <x-responsive-nav-link :href="route('users.index')" :active="request()->routeIs('users.*')" wire:navigate>
                     {{ __('Users') }}
@@ -174,7 +222,7 @@ new class extends Component
             </x-responsive-nav-link>
 
             <!-- Authentication -->
-            <button wire:click="logout" class="w-full text-start">
+            <button wire:click="logout" x-on:click="window.hpsClearTestingDrafts?.()" class="w-full text-start">
                 <x-responsive-nav-link>
                     {{ __('Log Out') }}
                 </x-responsive-nav-link>

@@ -41,6 +41,9 @@ class ManageUsers extends Component
 
     public bool $is_clinician = false;
 
+    /** Testing access (Phase 7) — also orthogonal to the role enum. */
+    public bool $can_test = false;
+
     public ?string $statusMessage = null;
 
     public function mount(): void
@@ -57,7 +60,7 @@ class ManageUsers extends Component
     {
         $this->authorize('manage-users');
 
-        $this->reset(['editingId', 'name', 'email', 'position', 'statusMessage', 'can_book', 'is_clinician']);
+        $this->reset(['editingId', 'name', 'email', 'position', 'statusMessage', 'can_book', 'is_clinician', 'can_test']);
         $this->role = 'staff';
         $this->editingRosterOnly = false;
         $this->resetValidation();
@@ -78,6 +81,7 @@ class ManageUsers extends Component
         $this->role = $user->role->value;
         $this->can_book = $user->can_book;
         $this->is_clinician = $user->is_clinician;
+        $this->can_test = $user->can_test;
         $this->statusMessage = null;
         $this->resetValidation();
         $this->showModal = true;
@@ -100,6 +104,7 @@ class ManageUsers extends Component
             'role' => ['required', Rule::in(Role::values())],
             'can_book' => ['boolean'],
             'is_clinician' => ['boolean'],
+            'can_test' => ['boolean'],
         ]);
 
         $validated['email'] = $validated['email'] ?: null;
