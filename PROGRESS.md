@@ -1466,18 +1466,42 @@ back to `main`, `renttrack_png` and `hps_staff_app`.
 ### Before the Release A merge
 
 - ~~Check the migrations on the production cluster~~ — done, above.
-- Take a database snapshot before merging — Claude takes it at merge time
-  (`cloud database-snapshot:create <cluster> --description="Before Phase 7A merge"`).
+- ~~Take a database snapshot before merging~~ — taken at merge time, below.
 - ~~Set `TESTING_OWNER_EMAIL` in Laravel Cloud's environment~~ — set by Jason;
   the key is present on production (2026-12-17).
+
+### Deployed (2026-12-17)
+
+- **Snapshot first:** `before-phase-7a-merge`
+  (`db-snapshot-a37a9160-bf45-429e-864c-001183b3d597`, 91 MB) on the production
+  cluster, status *available* at 00:43 UTC, before anything reached main.
+  **Recover with this snapshot, not a rollback** — the rollback drops every
+  Testing table.
+- **CI blocker, fixed in the PR:** upstream deleted every 0.7.x release of
+  `laravel/cloud-cli` (tags and commits gone; the locked v0.7.8 download 404s)
+  and Packagist doesn't list 0.8 yet. CI installs dev packages, so it failed
+  before running a test. `laravel/cloud-cli` is dropped from `require-dev`
+  (`087aa1e`); production builds with `--no-dev` and was never affected. The CLI
+  is still installed locally in `vendor/` (removed with `--no-install`), but a
+  fresh `composer install` will remove it. **Re-add it** (`^0.8`) once
+  Packagist carries 0.8.
+- Merged to main as PR #9 (merge commit `ea256a7`) after CI went green on
+  PHP 8.4 and 8.5. Deployment `depl-a37a95ea…` succeeded in **1m20s** via
+  push-to-deploy.
+- The deploy ran all 8 Testing migrations, the adult benchmark seed in 3 s.
+- Live: `/login` 200; `/testing` redirects a signed-out visitor to login;
+  `/testing/benchmarks` is 404 (Release B, not deployed).
+- **Not checked on production:** row counts (36 active sets etc.) and the
+  screens signed in — the data matched exactly in the throwaway-schema check
+  above, on the same MySQL 8.4.7.
 
 ## Phase 7 — Testing, Release B 🟡 (branch `phase-7b-testing-analysis`)
 
 ### Step 4 — Progression, graphs and PDF reports (2026-12-17)
 
-**Branch.** Cut from `phase-7a-testing`, not `main`: Release A is unmerged and
-step 4 reads its results. Merge Release A first; this branch then carries only
-step 4 onwards.
+**Branch.** Cut from `phase-7a-testing`, not `main`, because step 4 reads Release A's
+results. Release A is now merged and main has been merged back in, so this branch
+carries only step 4 onwards.
 
 **Built**
 - **Progression** (`App\Testing\Progression`, copied from the Hub): finalised
