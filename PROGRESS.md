@@ -1662,7 +1662,19 @@ on-demand download, so there is **no queue**; revisit if squads grow well past 4
 ### The Cloud CLI moved to npm (2026-12-17)
 
 `laravel/cloud-cli` on Packagist is now marked **abandoned** in favour of the
-npm package **`@laravel/cloud-cli`** (0.8.16, Node 22+, published by Laravel).
-Packagist will never list 0.8, so it is not re-added to `composer.json`. The
-0.7.8 copy still in `vendor/` works and ran both Phase 7 deploys, but a fresh
-`composer install` removes it; the npm package is the replacement.
+npm package **`@laravel/cloud-cli`** (published by Laravel, Node 22+), so it is
+not coming back to `composer.json`.
+
+- Installed `@laravel/cloud-cli` **^0.8.16** as an npm dev dependency. Checked
+  first: no install scripts, signed with npm provenance. It adds 131 packages
+  and **no audit advisories** (37 before and after, all pre-existing); no
+  existing package changed version.
+- It reuses the existing sign-in and `.cloud/config.json`: deployments and
+  both Phase 7 snapshots list correctly.
+- Run it as **`npx cloud …`** (or `node_modules\.bin\cloud.cmd` on Windows).
+  `./vendor/bin/cloud` no longer exists — `composer install` removed the old
+  0.7.8 copy (its only change).
+- Cloud's build runs `npm ci`, which installs dev dependencies (Vite and
+  Tailwind are dev dependencies), so the CLI is now also installed during the
+  build. It is never run there; a clean `npm ci` + `npm run build` was checked
+  locally.
