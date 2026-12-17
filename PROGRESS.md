@@ -1549,3 +1549,72 @@ on-demand download, so there is **no queue**; revisit if squads grow well past 4
 - **Not checked:** the PDF download inside the Android app — it needs a deploy
   (the signed-URL path only exists on Cloud's bucket).
 
+
+### Step 5 — The owner's benchmark editor (2026-12-17)
+
+**Built**
+- **Where:** a **Benchmarks** tab in Testing, shown to the owner alone, with four
+  sections: Benchmarks · Tests · Scales · History (`/testing/benchmarks/…`). No
+  change to the main navigation.
+- **Owner check in three places.** The route group is
+  `can:manage-benchmarks` + `password.confirm`; every component re-checks on
+  every Livewire request (`RequiresBenchmarkOwner`, a `boot` hook); and the
+  catalogue services (`App\Testing\Catalogue\{BenchmarkCatalogue,
+  TestCatalogue, GradingCatalogue}`) call `Gate::authorize('manage-benchmarks')`
+  before any write. A second super admin is refused at all three; with
+  `TESTING_OWNER_EMAIL` blank nobody gets in, and an editor already open stops
+  working on its next request.
+- **Benchmarks:** a test × Female/Male grid of the version in use. A cell opens
+  the editor: each grade's From/To (lowest results first, half-open bands),
+  a note, and **Publish version N**. Publishing goes through
+  `BenchmarkSetValidator` and the copy-on-write writer — a new version, the old
+  one superseded and kept. Identical bands write nothing. Errors (gaps,
+  overlaps, decimals) show on the row. Every earlier version is listed with
+  **Copy this version into the form**, which is how one is restored (as a new
+  version). **No retire button.** Campaigns keep the versions they pinned;
+  campaigns created afterwards use the new one (tested end to end).
+- **Tests:** list, add, edit, switch on/off. Built-in tests are never deleted;
+  nor is any test in a campaign battery or with benchmark history ("switch it
+  off instead"). While a test has active benchmarks, what grading depends on
+  (scale, direction and unit) is locked. Guidance — what it measures, how
+  to run it, a sample image, a video link — shows in the campaign builder.
+- **Guidance image** (`App\Testing\TestGuidanceImage`): JPG/PNG/WebP up to
+  2 MB, stored on the **private default disk** under `testing-guidance/{test}/`.
+  The browser loads it from `/testing/tests/{test}/image` (anyone with
+  `use-testing`): a **5-minute signed URL** on S3, streamed locally. Replacing or
+  removing it deletes the old file.
+- **Scales:** add and edit grading scales (name, labels-only or points, bands
+  worst first). A scale grading active tests can't be switched off; one grading
+  active benchmarks keeps its type, maximum and bands ("create a new scale
+  instead"); built-in scales and scales in use are never deleted. The seven
+  grade names and colours are shown **read-only**.
+- **History** (`App\Testing\AuditHistory` turns log entries into words): newest
+  first — who, what, old → new, when (PNG time), with the note. Catalogue changes
+  by default; **Everything** adds finalising, reopening and report downloads.
+  Cohorts are named by gender only, never "Open".
+- **No new migrations.** No cohort management (there are two cohorts).
+
+**Deliberate deviations from the Hub**
+- No public bucket: the Hub's sample images were public; HPS keeps them private
+  and serves them through the app.
+- No vocabulary-tier editing, cohort editing, retire, derivation or seed-run
+  screens: HPS has one fixed vocabulary, two cohorts and one owner.
+- No two-factor check (the Hub's super-admin writes needed 2FA); HPS uses
+  password confirmation instead.
+- Messages say "built-in" and "switch off" rather than "system" and
+  "deactivate", matching the rest of HPS.
+
+**Verified**
+- `php artisan test`: **609 passed (3993 assertions)**, up from 576 — 33 new:
+  `BenchmarkEditorTest` (27, including every route for owner, second super
+  admin, admin, tester, staff and guest) and `CatalogueEditorTest` (6, ported
+  from the Hub's test-definition, grading-config and audit-sweep tests); the old
+  "Benchmarks tab not offered yet" test became "shown to the owner alone".
+- Browser, at 1280 and 380 px, on the local copy with
+  `TESTING_OWNER_EMAIL` set to the preview super admin: password confirmation,
+  grid, editor (an overlap refused on its row, then version 2 published),
+  History showing old → new bands, Tests, a test edit with an image upload,
+  Scales, and the image in the campaign builder. Two layout fixes came out of
+  it: the Testing tab bar now fits four tabs at 380 px, and the sections row no
+  longer shows a stray scrollbar.
+- **Not checked:** the signed-URL image path on Cloud's bucket (needs a deploy).

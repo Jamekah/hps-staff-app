@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\DeviceTokenController;
 use App\Http\Controllers\DocumentDownloadController;
+use App\Http\Controllers\TestGuidanceImageController;
 use App\Http\Controllers\TestingReportController;
 use App\Livewire\Announcements\AnnouncementsPage;
 use App\Livewire\Availability\StaffAvailabilityPage;
@@ -12,6 +13,13 @@ use App\Livewire\Documents\SharedFolder;
 use App\Livewire\Gym\GymSchedulePage;
 use App\Livewire\Notifications\NotificationsPage;
 use App\Livewire\Testing\AthleteProgressionPage;
+use App\Livewire\Testing\Benchmarks\BenchmarkSetEditor;
+use App\Livewire\Testing\Benchmarks\BenchmarksPage;
+use App\Livewire\Testing\Benchmarks\HistoryPage;
+use App\Livewire\Testing\Benchmarks\ScaleForm;
+use App\Livewire\Testing\Benchmarks\ScalesPage;
+use App\Livewire\Testing\Benchmarks\TestForm;
+use App\Livewire\Testing\Benchmarks\TestsPage;
 use App\Livewire\Testing\CampaignForm;
 use App\Livewire\Testing\CampaignPage;
 use App\Livewire\Testing\CampaignsPage;
@@ -87,6 +95,23 @@ Route::middleware('auth')->group(function () {
         Route::get('testers', TestersPage::class)
             ->middleware('can:manage-testers')
             ->name('testers');
+
+        // A test's guidance image, from the private disk (anyone who can use Testing).
+        Route::get('tests/{test}/image', TestGuidanceImageController::class)->whereNumber('test')->name('tests.image');
+
+        // The test catalogue: the owner alone (manage-benchmarks), after confirming their password.
+        // Every component re-checks on each request, and the catalogue services check before writing.
+        Route::middleware(['can:manage-benchmarks', 'password.confirm'])->prefix('benchmarks')->name('benchmarks')->group(function () {
+            Route::get('/', BenchmarksPage::class);
+            Route::get('{test}/{cohort}', BenchmarkSetEditor::class)->whereNumber(['test', 'cohort'])->name('.edit');
+            Route::get('tests', TestsPage::class)->name('.tests');
+            Route::get('tests/new', TestForm::class)->name('.tests.create');
+            Route::get('tests/{test}/edit', TestForm::class)->whereNumber('test')->name('.tests.edit');
+            Route::get('scales', ScalesPage::class)->name('.scales');
+            Route::get('scales/new', ScaleForm::class)->name('.scales.create');
+            Route::get('scales/{scale}/edit', ScaleForm::class)->whereNumber('scale')->name('.scales.edit');
+            Route::get('history', HistoryPage::class)->name('.history');
+        });
     });
 
     Route::get('notifications', NotificationsPage::class)->name('notifications');

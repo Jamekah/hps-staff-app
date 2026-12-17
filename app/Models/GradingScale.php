@@ -68,6 +68,16 @@ class GradingScale extends Model
     }
 
     /**
+     * The tests this scale grades.
+     *
+     * @return HasMany<TestDefinition, $this>
+     */
+    public function tests(): HasMany
+    {
+        return $this->hasMany(TestDefinition::class, 'grading_scale_id');
+    }
+
+    /**
      * Bands ordered worst (position 1) to best.
      *
      * @return HasMany<GradingScaleBand, $this>
