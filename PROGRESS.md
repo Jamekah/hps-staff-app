@@ -1206,7 +1206,7 @@ being left intact, and deactivation still being available when deletion is not.
 
 ---
 
-## Phase 7 — Testing, Release A 🟡 (2026-12-16, branch `phase-7a-testing`)
+## Phase 7 — Testing, Release A ✅ (deployed 2026-12-17, PR #9)
 
 Athlete physical testing, ported from the PNG Sporting Hub (read-only source,
 commit `08c71fe`) and cut down to what HPS needs: **adults only**, no
@@ -1495,7 +1495,7 @@ back to `main`, `renttrack_png` and `hps_staff_app`.
   screens signed in — the data matched exactly in the throwaway-schema check
   above, on the same MySQL 8.4.7.
 
-## Phase 7 — Testing, Release B 🟡 (branch `phase-7b-testing-analysis`)
+## Phase 7 — Testing, Release B ✅ (deployed 2026-12-17, PR #10)
 
 ### Step 4 — Progression, graphs and PDF reports (2026-12-17)
 
@@ -1642,3 +1642,39 @@ on-demand download, so there is **no queue**; revisit if squads grow well past 4
   it: the Testing tab bar now fits four tabs at 380 px, and the sections row no
   longer shows a stray scrollbar.
 - **Not checked:** the signed-URL image path on Cloud's bucket (needs a deploy).
+
+### Release B deployed (2026-12-17)
+
+- **Snapshot first:** `before-phase-7b-merge`
+  (`db-snapshot-a37a9fe2-d5a3-4516-af5f-914e5f1850bd`, 94 MB), *available* at
+  01:24 UTC, before the merge. Release B has no migrations, so the snapshot is
+  only a precaution.
+- Merged as PR #10 (merge commit `2c68fef`) after CI went green on PHP 8.4 and
+  8.5. Deployment `depl-a37aa0e9…` succeeded in **1m21s**; the build installed
+  `barryvdh/laravel-dompdf` v3.1.2 (dompdf v3.1.6); "Nothing to migrate".
+- Live: `/testing/benchmarks`, `/testing/benchmarks/history` and
+  `/testing/tests/{test}/image` exist (signed-out visitors go to login).
+  `schedule:list` on production shows `testing:prune-reports` hourly beside
+  the four existing reminders.
+- **Not checked yet:** a PDF download and a guidance image through Cloud's
+  bucket, the PDF inside the Android app, and the editor signed in as the owner.
+
+### The Cloud CLI moved to npm (2026-12-17)
+
+`laravel/cloud-cli` on Packagist is now marked **abandoned** in favour of the
+npm package **`@laravel/cloud-cli`** (published by Laravel, Node 22+), so it is
+not coming back to `composer.json`.
+
+- Installed `@laravel/cloud-cli` **^0.8.16** as an npm dev dependency. Checked
+  first: no install scripts, signed with npm provenance. It adds 131 packages
+  and **no audit advisories** (37 before and after, all pre-existing); no
+  existing package changed version.
+- It reuses the existing sign-in and `.cloud/config.json`: deployments and
+  both Phase 7 snapshots list correctly.
+- Run it as **`npx cloud …`** (or `node_modules\.bin\cloud.cmd` on Windows).
+  `./vendor/bin/cloud` no longer exists — `composer install` removed the old
+  0.7.8 copy (its only change).
+- Cloud's build runs `npm ci`, which installs dev dependencies (Vite and
+  Tailwind are dev dependencies), so the CLI is now also installed during the
+  build. It is never run there; a clean `npm ci` + `npm run build` was checked
+  locally.
