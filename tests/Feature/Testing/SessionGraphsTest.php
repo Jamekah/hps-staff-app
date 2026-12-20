@@ -157,4 +157,16 @@ class SessionGraphsTest extends TestCase
         $this->assertSame(['Fast Fay', 'Slow Sam', 'No Result Ned'], $order($charts->testColumns($sprint, $athletes, [], ChartTheme::LIGHT)));
         $this->assertSame(['Slow Sam', 'Fast Fay', 'No Result Ned'], $order($charts->testColumns($this->sitAndReach, $athletes, [], ChartTheme::LIGHT)));
     }
+
+    public function test_each_athletes_grade_has_its_colour_square_and_the_graphs_have_their_own_pdf(): void
+    {
+        $grade = AthleteSessionResult::query()->where('session_participant_id', $this->participantFor($this->session, $this->athletes['Kassman Kapi'])->id)->sole()->overall_grade;
+        $colour = app(TestingCharts::class)->gradeColour($grade);
+
+        $this->page()
+            ->assertSee('style="background-color: '.$colour.'"', false)
+            ->assertSee(route('testing.sessions.graphs', ['campaign' => $this->campaign->id, 'session' => $this->session->id]), false)
+            ->assertSee('Download graphs (PDF)')
+            ->assertSee('px-4 text-xs font-bold uppercase', false);
+    }
 }

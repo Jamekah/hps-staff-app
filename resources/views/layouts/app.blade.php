@@ -53,5 +53,6 @@
 
             <x-support-footer />
         </div>
+        <x-form-errors-popup />
     </body>
 </html>

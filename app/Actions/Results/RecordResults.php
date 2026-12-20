@@ -85,4 +85,78 @@ class RecordResults
             return count($normalised);
         });
     }
+
+    /**
+     * A paper sheet at once: several athletes, several tests. Each athlete is re-graded once,
+     * with every test they have, so tests not on the form keep their stored values.
+     *
+     * @param  array<array-key, mixed>  $entries  participant id → test id → side → field → value
+     * @param  string  $errorPrefix  the form's property name, for the error keys
+     * @return int the participants saved
+     *
+     * @throws AuthorizationException
+     * @throws ValidationException errors keyed "{prefix}.{participantId}.{testId}.{side}.{field}"
+     */
+    public function saveSheet(User $user, TestingSession $session, array $entries, string $errorPrefix = 'entries'): int
+    {
+        Gate::forUser($user)->authorize('update', $session);
+
+        return DB::transaction(function () use ($user, $session, $entries, $errorPrefix): int {
+            $session = TestingSession::query()->lockForUpdate()->with('campaign.tests')->findOrFail($session->id);
+
+            if ($session->status === SessionStatus::Finalised) {
+                throw ValidationException::withMessages(['results' => __('This session is finalised: its results are read-only. An admin can reopen it.')]);
+            }
+
+            $battery = $session->campaign->tests->keyBy('id');
+
+            $participants = SessionParticipant::query()
+                ->where('testing_session_id', $session->id)
+                ->whereNull('archived_at')
+                ->with('athlete')
+                ->get()
+                ->keyBy('id');
+
+            $normalised = [];
+            $errors = [];
+
+            foreach ($entries as $participantId => $tests) {
+                if (! $participants->has((int) $participantId)) {
+                    throw ValidationException::withMessages(['results' => __('Results can only be entered for the session’s participants.')]);
+                }
+
+                foreach (is_array($tests) ? $tests : [] as $testId => $entry) {
+                    $test = $battery->get((int) $testId);
+
+                    if ($test === null) {
+                        throw ValidationException::withMessages(['results' => __('That test is not in this campaign’s battery.')]);
+                    }
+
+                    try {
+                        $normalised[(int) $participantId][$test->id] = TrialLayout::for($test)
+                            ->normalise(is_array($entry) ? $entry : [], "{$errorPrefix}.{$participantId}.{$test->id}");
+                    } catch (ValidationException $exception) {
+                        $errors = [...$errors, ...$exception->errors()];
+                    }
+                }
+            }
+
+            if ($errors !== []) {
+                throw ValidationException::withMessages($errors);
+            }
+
+            foreach ($normalised as $participantId => $tests) {
+                $participant = $participants->get($participantId);
+                $all = $this->grader->storedRaw($participant);
+
+                foreach ($tests as $testId => $raw) {
+                    $all[$testId] = $raw;
+                }
+
+                $this->grader->handle($participant, $all, $user->id);
+            }
+
+            return count($normalised);
+        });
+    }
 }

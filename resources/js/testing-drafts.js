@@ -1,8 +1,9 @@
 /*
  * Testing → result entry: unsaved entries survive a lost connection or a reload.
  *
- * Every keystroke writes the station's entries that differ from what the server last sent to
- * localStorage, under hps.testing.draft:{user}:{session}:{test}. After a reload the page offers
+ * Every keystroke writes the entries that differ from what the server last sent to
+ * localStorage, under hps.testing.draft:{user}:{session}:{test} (by test) or
+ * …:{session}:sheet:{n} (by sheet). After a reload the page offers
  * to restore them. A successful save (the server's "results-saved" event) clears the draft, and
  * so does logging out (hpsClearTestingDrafts, called from the logout buttons).
  *
@@ -28,19 +29,36 @@ function text(value) {
     return value === null || value === undefined ? '' : String(value);
 }
 
-/** Calls fn(participant, side, field) for every field the server sent. */
-function eachField(base, fn) {
-    for (const participant of Object.keys(base ?? {})) {
-        for (const side of Object.keys(base[participant] ?? {})) {
-            for (const field of Object.keys(base[participant][side] ?? {})) {
-                fn(participant, side, field);
-            }
+/**
+ * Calls fn(path) for every field (leaf value) in `base`. Entries nest participant → side →
+ * field on the by-test page and participant → test → side → field on the by-sheet page;
+ * a path is the list of keys down to one value, so both shapes work.
+ */
+function eachField(base, fn, path = []) {
+    for (const key of Object.keys(base ?? {})) {
+        const value = base[key];
+
+        if (value !== null && typeof value === 'object') {
+            eachField(value, fn, [...path, key]);
+        } else {
+            fn([...path, key]);
         }
     }
 }
 
-function valueAt(entries, participant, side, field) {
-    return entries?.[participant]?.[side]?.[field];
+function valueAt(entries, path) {
+    return path.reduce((node, key) => (node === null || node === undefined ? undefined : node[key]), entries);
+}
+
+function setAt(target, path, value) {
+    let node = target;
+
+    path.slice(0, -1).forEach((key) => {
+        node[key] ??= {};
+        node = node[key];
+    });
+
+    node[path[path.length - 1]] = value;
 }
 
 /** Only the fields of `entries` that differ from `base`, in the same shape. */
@@ -48,16 +66,14 @@ function changesFrom(entries, base) {
     const changes = {};
     let count = 0;
 
-    eachField(base, (participant, side, field) => {
-        const value = valueAt(entries, participant, side, field);
+    eachField(base, (path) => {
+        const value = valueAt(entries, path);
 
-        if (value === undefined || text(value) === text(base[participant][side][field])) {
+        if (value === undefined || text(value) === text(valueAt(base, path))) {
             return;
         }
 
-        changes[participant] ??= {};
-        changes[participant][side] ??= {};
-        changes[participant][side][field] = text(value);
+        setAt(changes, path, text(value));
         count++;
     });
 
@@ -80,7 +96,7 @@ window.hpsClearTestingDrafts = function () {
     }
 };
 
-window.hpsResultDraft = function ({ key, editable }) {
+window.hpsResultDraft = function ({ key, editable, prop = 'entries' }) {
     return {
         /** What the server last sent: the saved values. */
         baseline: {},
@@ -90,7 +106,7 @@ window.hpsResultDraft = function ({ key, editable }) {
         unsaved: 0,
 
         init() {
-            this.baseline = clone(this.$wire.entries);
+            this.baseline = clone(this.$wire[prop]);
 
             const draft = this.read();
 
@@ -131,7 +147,7 @@ window.hpsResultDraft = function ({ key, editable }) {
 
             // wire:model has updated $wire by the time the event bubbles here; read it a tick
             // later all the same, so the order of listeners never matters.
-            queueMicrotask(() => this.record(this.$wire.entries));
+            queueMicrotask(() => this.record(this.$wire[prop]));
         },
 
         /** Keeps `entries` (what is on screen) as the draft, or drops the draft if nothing differs. */
@@ -155,33 +171,32 @@ window.hpsResultDraft = function ({ key, editable }) {
                 return;
             }
 
-            const entries = clone(this.$wire.entries);
+            const entries = clone(this.$wire[prop]);
 
-            eachField(this.offer.changes, (participant, side, field) => {
+            eachField(this.offer.changes, (path) => {
                 // Never overwrite something typed since the page loaded.
-                if (
-                    entries?.[participant]?.[side] !== undefined
-                    && text(entries[participant][side][field]) === text(valueAt(this.baseline, participant, side, field))
-                ) {
-                    entries[participant][side][field] = this.offer.changes[participant][side][field];
+                const current = valueAt(entries, path);
+
+                if (current !== undefined && text(current) === text(valueAt(this.baseline, path))) {
+                    setAt(entries, path, valueAt(this.offer.changes, path));
                 }
             });
 
             this.offer = null;
             // Not live: the values reach the server with the next save. Livewire applies them
             // to $wire a little later, so the draft is recorded from `entries` itself.
-            this.$wire.$set('entries', entries, false);
+            this.$wire.$set(prop, entries, false);
             this.record(entries);
         },
 
         discard() {
             this.offer = null;
-            this.record(this.$wire.entries);
+            this.record(this.$wire[prop]);
         },
 
         /** The server saved and re-graded this station. */
         saved(detail) {
-            this.baseline = clone(detail?.entries ?? this.$wire.entries);
+            this.baseline = clone(detail?.entries ?? this.$wire[prop]);
             this.offer = null;
             this.unsaved = 0;
             this.remove();
@@ -190,11 +205,7 @@ window.hpsResultDraft = function ({ key, editable }) {
         merge(older, newer) {
             const merged = clone(older);
 
-            eachField(newer, (participant, side, field) => {
-                merged[participant] ??= {};
-                merged[participant][side] ??= {};
-                merged[participant][side][field] = newer[participant][side][field];
-            });
+            eachField(newer, (path) => setAt(merged, path, valueAt(newer, path)));
 
             return merged;
         },

@@ -6,7 +6,10 @@
 @php
     $field = 'mt-1 block w-full rounded-lg border border-ink-400 bg-surface px-2.5 py-1.5 text-sm text-ink caret-accent placeholder:text-ink-500 focus:border-ink focus:ring-0';
     $link = 'inline-flex min-h-11 items-center text-[11px] font-semibold uppercase tracking-label text-ink-700 transition hover:text-ink sm:min-h-0';
-    $resultsUrl = fn ($test = null) => route('testing.sessions.results', array_filter(['campaign' => $campaign->id, 'session' => $session->id, 'test' => $test?->id]));
+    // One test → that station "By test"; otherwise the paper-sheet layout, the usual way in.
+    $resultsUrl = fn ($test = null) => $test
+        ? route('testing.sessions.results', ['campaign' => $campaign->id, 'session' => $session->id, 'test' => $test->id])
+        : route('testing.sessions.sheets', ['campaign' => $campaign->id, 'session' => $session->id]);
     $btn = 'inline-flex items-center justify-center gap-1.5 rounded-lg bg-accent px-4 py-2.5 text-xs font-semibold uppercase tracking-label text-white transition hover:bg-accent-600 active:bg-accent-700 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent';
     $testCount = $campaign->tests->count();
 @endphp
@@ -78,7 +81,10 @@
                             <span class="flex shrink-0 items-center gap-2">
                                 @if ($result?->overall_grade)
                                     <span class="text-end text-xs">
-                                        <span class="block font-semibold text-ink">{{ $result->overall_grade }}</span>
+                                        <span class="flex items-center justify-end gap-1.5 font-semibold text-ink">
+                                            <span class="inline-block size-2.5 shrink-0 rounded-[2px]" style="background-color: {{ app(\App\Charts\TestingCharts::class)->gradeColour($result->overall_grade) }}" aria-hidden="true"></span>
+                                            {{ $result->overall_grade }}
+                                        </span>
                                         <span class="block tabular-nums text-ink-600">{{ number_format((float) $result->total_percent, 1) }}%</span>
                                     </span>
                                 @elseif ($result)
@@ -137,8 +143,12 @@
                                 x-on:keydown.space.prevent="const bar = $event.target.closest('[data-grade]'); if (bar) $wire.openGrade(bar.dataset.grade)">
                                 <x-testing.chart :svg="$distributionChart">Tap a bar to see its athletes.</x-testing.chart>
                             </div>
-                            <a href="{{ route('testing.sessions.report', ['campaign' => $campaign->id, 'session' => $session->id]) }}"
-                                class="inline-flex min-h-11 w-full items-center justify-center rounded-lg border border-ink px-4 text-xs font-semibold uppercase tracking-label text-ink transition hover:bg-ink hover:text-white sm:min-h-0 sm:w-auto sm:py-2">Download PDF report</a>
+                            <div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+                                <a href="{{ route('testing.sessions.report', ['campaign' => $campaign->id, 'session' => $session->id]) }}"
+                                    class="inline-flex min-h-11 w-full items-center justify-center rounded-lg border border-ink px-4 text-xs font-semibold uppercase tracking-label text-ink transition hover:bg-ink hover:text-white sm:min-h-0 sm:w-auto sm:py-2">Download PDF report</a>
+                                <a href="{{ route('testing.sessions.graphs', ['campaign' => $campaign->id, 'session' => $session->id]) }}"
+                                    class="inline-flex min-h-11 w-full items-center justify-center rounded-lg border border-ink px-4 text-xs font-semibold uppercase tracking-label text-ink transition hover:bg-ink hover:text-white sm:min-h-0 sm:w-auto sm:py-2">Download graphs (PDF)</a>
+                            </div>
                         </div>
                     </div>
                 @endif
@@ -163,7 +173,7 @@
                                     </a>
                                     @if ($chartsAvailable && $done > 0)
                                         <button type="button" wire:click="openTestChart({{ $test->id }})"
-                                            class="min-h-11 shrink-0 border-s border-ink-200 px-3 text-[11px] font-semibold uppercase tracking-label text-ink-700 transition hover:bg-ink-100 hover:text-ink"
+                                            class="min-h-11 shrink-0 border-s border-ink-200 px-4 text-xs font-bold uppercase tracking-label text-ink transition hover:bg-ink hover:text-white"
                                             aria-label="Graph of {{ $test->name }}">Graph</button>
                                     @endif
                                     </div>

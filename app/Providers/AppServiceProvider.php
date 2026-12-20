@@ -4,9 +4,11 @@ namespace App\Providers;
 
 use App\Grading\BenchmarkResolver;
 use App\Grading\ResolvesBenchmarks;
+use App\Livewire\Hooks\ReportsFormErrors;
 use App\Models\User;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
+use Livewire\Livewire;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -15,6 +17,11 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        // A button press that fails validation shows its messages in a pop-up (every form).
+        // Here, not in boot(): Livewire boots its hook list before the app's boot() runs, so a
+        // hook added there is never attached to a component.
+        Livewire::componentHook(ReportsFormErrors::class);
+
         // Testing: outside a campaign, grading resolves the ACTIVE benchmark versions.
         // Campaigns grade through their pins instead (CampaignPinResolver).
         $this->app->bind(ResolvesBenchmarks::class, BenchmarkResolver::class);
