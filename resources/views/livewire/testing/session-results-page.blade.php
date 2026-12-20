@@ -1,6 +1,6 @@
 {{--
-    Result entry: one test (station) at a time for everyone in the session, used standing up on a
-    phone. Numeric keypad, 44px targets, a save bar that stays on screen. Unsaved entries are kept
+    Result entry "By test": one test (station) at a time for everyone in the session, used standing
+    up on a phone ("By sheet", SessionSheetsPage, follows the paper sheets instead). Numeric keypad, 44px targets, a save bar that stays on screen. Unsaved entries are kept
     on the device (resources/js/testing-drafts.js) and offered back after a reload.
 --}}
 @php
@@ -25,6 +25,8 @@
             <h2 class="mt-1 text-xl font-bold tracking-tight text-ink sm:text-2xl">{{ $editable ? 'Enter results' : 'Results' }}</h2>
             <p class="text-sm text-ink-600">{{ $session->session_date->format('D j M Y') }} · {{ $campaign->team->name }}</p>
         </div>
+
+        @include('livewire.testing.partials.results-tabs', ['current' => 'test'])
 
         @if ($session->isFinalised())
             <div class="rounded-lg border-s-4 border-ink bg-ink-100 px-4 py-3 text-sm text-ink-800">

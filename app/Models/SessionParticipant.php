@@ -60,6 +60,8 @@ class SessionParticipant extends Model
             'age_group' => AgeGroup::class,
             'gender_unmapped' => 'boolean',
             'archived_at' => 'datetime',
+            'sheet' => 'integer',
+            'sheet_position' => 'integer',
         ];
     }
 

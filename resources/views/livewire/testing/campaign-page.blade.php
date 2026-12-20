@@ -152,6 +152,11 @@
                     <p class="text-xs text-ink-600">{{ $campaign->team->name }} has no athletes yet. You can add them to the session later.</p>
                 @endif
 
+                <p class="text-xs text-ink-700">
+                    Using paper result sheets? After creating the session, go to <span class="font-semibold">Enter results</span> and make one sheet per paper,
+                    with the athletes in the paper's order, so you can type each sheet in as it is written.
+                </p>
+
                 @unless ($campaign->battery_locked)
                     <p class="rounded-lg border-s-4 border-ink bg-ink-100 px-3 py-2 text-xs text-ink-800">
                         This is the first session: creating it locks the battery of {{ $campaign->tests->count() }} {{ Str::plural('test', $campaign->tests->count()) }} for good.

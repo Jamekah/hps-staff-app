@@ -17,8 +17,8 @@ use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * PDF Testing reports (ported from the Hub): a finalised session, or one athlete across a
- * campaign's finalised sessions. Read-only; testers, admins and the super admin (the policies).
+ * PDF Testing reports (ported from the Hub): a finalised session (in full, or its graphs
+ * alone), or one athlete across a campaign's finalised sessions. Read-only; testers, admins and the super admin (the policies).
  *
  * Delivery follows DocumentDownloadController, because the Android app has no download
  * handler: on S3 (Laravel Cloud) the PDF is written to private storage under an unguessable
@@ -55,6 +55,29 @@ class TestingReportController extends Controller
             'session_id' => $model->id,
             'session' => $model->title,
             'athletes' => $data['rows']->count(),
+        ]);
+
+        return $this->deliver($bytes, $filename);
+    }
+
+    /** Just the graphs of a finalised session (overall grades, then each test by gender). */
+    public function sessionGraphs(Request $request, int $campaign, int $session): Response
+    {
+        $model = TestingSession::query()->where('campaign_id', $campaign)->findOrFail($session);
+        Gate::authorize('view', $model);
+
+        abort_unless($model->isFinalised(), 403, __('Only finalised sessions can be exported.'));
+
+        $data = $this->reports->sessionGraphs($model);
+        $bytes = $this->pdf->render('reports.session-graphs', $data);
+        $filename = Str::slug($data['campaign']->name.' '.$model->title.' graphs').'-'.$model->session_date->toDateString().'.pdf';
+
+        TestingAudit::record($this->user($request), TestingAudit::REPORT_DOWNLOADED, $model, [
+            'report' => 'session_graphs',
+            'campaign_id' => $model->campaign_id,
+            'session_id' => $model->id,
+            'session' => $model->title,
+            'athletes' => $data['athletes'],
         ]);
 
         return $this->deliver($bytes, $filename);

@@ -86,6 +86,70 @@ class TestingReports
     }
 
     /**
+     * Graphs only, for a finalised session: the overall-grade distribution, then each test that
+     * has results, one graph per gender graded (each gender has its own benchmark bands), as on
+     * the session page's Graph buttons.
+     *
+     * @return array<string, mixed>
+     */
+    public function sessionGraphs(TestingSession $session): array
+    {
+        if (! $session->isFinalised()) {
+            throw new LogicException('Only finalised sessions can be reported.');
+        }
+
+        $session->loadMissing(['campaign.team', 'campaign.tests']);
+        $campaign = $session->campaign;
+        $results = $session->results()->with(['testResults', 'athlete'])->get();
+
+        // Largest gender first, as the page's switcher orders them.
+        $byGender = $results->groupBy(fn (AthleteSessionResult $result) => $result->gender)
+            ->sortBy([fn (Collection $a, Collection $b) => $b->count() <=> $a->count()]);
+
+        $sets = BenchmarkSet::query()->with(['bands', 'cohort'])
+            ->whereIn('id', $results->flatMap(fn (AthleteSessionResult $result) => $result->testResults->pluck('benchmark_set_id'))->filter()->unique())
+            ->get()->keyBy('id');
+
+        $tests = $campaign->tests->map(function ($test) use ($byGender, $sets) {
+            $graphs = $byGender->map(function (Collection $group, string $gender) use ($test, $sets) {
+                $testResults = $group->map(fn (AthleteSessionResult $result) => $result->testResults->firstWhere('test_definition_id', $test->id))->filter();
+
+                if ($testResults->isEmpty()) {
+                    return null;
+                }
+
+                $set = $sets->get($testResults->pluck('benchmark_set_id')->filter()->first());
+                $athletes = $group->map(fn (AthleteSessionResult $result) => [
+                    'name' => $result->athlete->full_name,
+                    'sides' => $result->testResults->firstWhere('test_definition_id', $test->id)->sides ?? [],
+                ])->values()->all();
+
+                return [
+                    'gender' => $gender,
+                    'count' => $testResults->count(),
+                    'chart' => ReportPdf::svgDataUri($this->pdfCharts()->testColumns($test, $athletes, $set?->bandsArray() ?? [], ChartTheme::LIGHT)),
+                    'note' => match (true) {
+                        $set === null => __('No benchmark for :gender athletes on this test: not graded, no grade bands.', ['gender' => mb_strtolower($gender)]),
+                        $testResults->contains('cohort_fallback', true) => __('Graded against the :cohort benchmark.', ['cohort' => $set->cohort->label()]),
+                        default => null,
+                    },
+                ];
+            })->filter()->values();
+
+            return ['test' => $test, 'graphs' => $graphs];
+        })->filter(fn (array $section) => $section['graphs']->isNotEmpty())->values();
+
+        return [
+            'campaign' => $campaign,
+            'session' => $session,
+            'number' => $this->numbers($campaign)[$session->id] ?? null,
+            'athletes' => $results->count(),
+            'distributionChart' => ReportPdf::svgDataUri($this->pdfCharts()->sessionDistribution($results, ChartTheme::LIGHT)),
+            'tests' => $tests,
+        ];
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public function athlete(Campaign $campaign, Athlete $athlete): array

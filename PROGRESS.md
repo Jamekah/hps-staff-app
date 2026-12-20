@@ -1678,3 +1678,93 @@ not coming back to `composer.json`.
   Tailwind are dev dependencies), so the CLI is now also installed during the
   build. It is never run there; a clean `npm ci` + `npm run build` was checked
   locally.
+
+## Testing feedback: paper sheets, error pop-up, session touches (2026-12-21)
+
+Jason's feedback after the first live use (branch `testing-sheets-and-feedback`).
+His choices: the pop-up on **every form**; **build sheets**; **keep both** entry
+layouts; and check the migration on the production cluster **at merge time**.
+
+### "Please check the form" pop-up (every form)
+- Creating a campaign without a name showed only a red underline, which was
+  easy to miss. Now any button press that fails validation opens a pop-up
+  listing what to fix; **OK, show me** closes it and puts the cursor in the
+  first field with an error.
+- Server side: `App\Livewire\Hooks\ReportsFormErrors`, a Livewire component
+  hook registered in `AppServiceProvider::register()` (in `boot()` it is never
+  attached, because Livewire boots its hook list first). It sends the messages
+  as the `formErrors` effect. Client side: `resources/js/form-errors.js` turns
+  that into a `hps-form-errors` window event, and `x-form-errors-popup` (in both
+  layouts, above sheets at z-60) shows it.
+- Raised only by a press that itself failed. The bag was replaced (a thrown
+  validation error, or `resetValidation()` then `addError()`) or changed
+  (`addError()` alone), so errors left from an earlier press never come back
+  on Cancel or Next. Typing and Livewire's own `$set`/`$refresh` never raise it.
+- Read from the error bag on the server because Livewire's snapshot keeps only
+  errors keyed to a component property (`team_id`, `results`, `picked`…
+  aren't).
+- `x-input-error` lists carry `data-input-error`; the pop-up finds the field
+  just before the first one. Page-level summaries have no field before them
+  and are skipped.
+
+### Paper sheets: "By sheet" entry
+- On the day, results go on paper: about five athletes across each sheet, in
+  line-up order, every test and trial down the side. Entry was alphabetical
+  and one test at a time, so Jason had to hunt across papers.
+- `session_participants` gains nullable `sheet` and `sheet_position` (unique
+  per session × sheet × slot), migration
+  `2026_12_21_100001_add_sheet_order_to_session_participants`. Only the order
+  is stored; results are the same rows "By test" writes.
+- `App\Actions\Sessions\ArrangeSheets`: save a sheet (athletes in column
+  order, at most 10, no repeats, this session's active athletes only) or
+  remove one. Sheets number 1, 2, 3… with no gaps. Picking someone from
+  another sheet moves them, and an emptied sheet goes, with later sheets
+  renumbered. Any tester who may enter results arranges sheets, while the
+  session is in progress.
+- `/testing/campaigns/{c}/sessions/{s}/sheets` (`SessionSheetsPage`):
+  - sheet chips, "+ New sheet", and a builder: tap names in paper order,
+    move a column up or down, find a name; it says who is not on a sheet yet;
+  - the grid: athletes across with their column number, each test's sides
+    and trials down, the graded outcome (grade square and name) under each
+    test;
+  - **Enter moves down a column** (one athlete's results), Tab moves across;
+    test names stay pinned while the columns scroll sideways on a phone.
+- `RecordResults::saveSheet()` takes participant → test → side → field, checks
+  every cell (errors keyed `sheetEntries.{p}.{t}.{side}.{field}`) and grades
+  each athlete once. The page sends only the athlete × test pairs that changed
+  since it loaded, so it never overwrites a result saved by test meanwhile. A
+  first error line names every bad cell ("Fix 1 value on this sheet: Peter
+  Morea (Sit & Reach, Trial 1).").
+- Drafts: `hpsResultDraft` now walks entries of any depth and takes a `prop`.
+  The sheet page uses `sheetEntries` under
+  `hps.testing.draft:{user}:{session}:sheet:{n}`; the by-test key is unchanged.
+- **By sheet · By test** tabs on both pages. The session page's
+  Enter/View results button goes to By sheet; a test row still opens that
+  station By test. The new-session form mentions sheets.
+
+### Session page
+- A grade-coloured square beside each athlete's overall grade.
+- The Tests list's **Graph** button is bigger and bold.
+- **Download graphs (PDF)** beside the full report
+  (`/…/sessions/{s}/graphs.pdf`, `TestingReportController::sessionGraphs`,
+  `TestingReports::sessionGraphs`, `reports/session-graphs`). It has the
+  overall-grade chart, then each recorded test's graph per gender, two to a
+  page. It is delivered and logged like the session report (`report:
+  session_graphs`), finalised sessions only.
+
+### Verified
+- 634 tests pass (609 before): `SessionSheetsTest` (17), `FormErrorsPopupTest`
+  (5), and new cases in `ReportsTest` and `SessionGraphsTest`.
+- On the preview, at 380 and 1280px:
+  - pop-up on the sign-in page (wrong password) and the new-session form (no
+    title), each landing in the right field;
+  - a sheet built in John → Peter → Holly order, typed down a column, a
+    4-decimal value refused with the pop-up naming the cell, the draft
+    restored after a reload, then saved and graded, drafts cleared;
+  - only the grid scrolls on a phone;
+  - the graphs PDF read page by page.
+
+### At merge
+Take a snapshot, then run the new migration against a throwaway schema on the
+production cluster (method above, "Verified on the production cluster"). Jason
+has approved both.

@@ -256,4 +256,38 @@ class ReportsTest extends TestCase
         auth()->logout();
         $this->get($this->sessionUrl())->assertRedirect(route('login'));
     }
+
+    public function test_the_graphs_pdf_has_the_grade_chart_then_each_tests_graph_per_gender_and_is_logged(): void
+    {
+        $url = route('testing.sessions.graphs', ['campaign' => $this->campaign->id, 'session' => $this->s2->id]);
+
+        $response = $this->get($url);
+        $response->assertOk()->assertHeader('content-type', 'application/pdf');
+        $this->assertStringContainsString('sprint-squad-2027-session-2026-12-10-graphs-2026-12-10.pdf', $response->headers->get('content-disposition'));
+        $this->assertSame('%PDF-', substr($response->getContent(), 0, 5));
+        $this->assertSame('session_graphs', AuditLog::query()->where('action', TestingAudit::REPORT_DOWNLOADED)->sole()->metadata['report']);
+
+        $html = app(ReportPdf::class)->html('reports.session-graphs', app(TestingReports::class)->sessionGraphs($this->s2));
+        $text = self::text($html);
+
+        // Sit & Reach was done by both genders; the sprint and grip by Kassman (male) only.
+        $this->assertStringContainsString('Distribution of overall grades', $text);
+        $this->assertStringContainsString('Sit & Reach · Male', $text);
+        $this->assertStringContainsString('Sit & Reach · Female', $text);
+        $this->assertStringContainsString('10m Sprint · Male', $text);
+        $this->assertStringNotContainsString('10m Sprint · Female', $text);
+        $this->assertSame(5, substr_count($html, 'src="data:image/svg+xml;base64,'), 'the distribution plus four test graphs');
+        $this->assertStringNotContainsString('Results by athlete', $text, 'graphs only, no tables');
+        $this->assertStringNotContainsString('Open', $text);
+    }
+
+    public function test_the_graphs_pdf_is_for_finalised_sessions_and_testers_only(): void
+    {
+        $session = $this->sessionWith($this->tester, $this->campaign, '2027-01-10', [[$this->athletes['Dika Morea'], ['sit_and_reach' => ['N' => ['30', '', '']]]]], finalise: false);
+
+        $this->get(route('testing.sessions.graphs', ['campaign' => $this->campaign->id, 'session' => $session->id]))->assertForbidden();
+        $this->actingAs(User::factory()->create())
+            ->get(route('testing.sessions.graphs', ['campaign' => $this->campaign->id, 'session' => $this->s2->id]))
+            ->assertForbidden();
+    }
 }

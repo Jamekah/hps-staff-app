@@ -26,6 +26,7 @@ use App\Livewire\Testing\CampaignsPage;
 use App\Livewire\Testing\ProgressionPage;
 use App\Livewire\Testing\SessionPage;
 use App\Livewire\Testing\SessionResultsPage;
+use App\Livewire\Testing\SessionSheetsPage;
 use App\Livewire\Testing\TeamPage;
 use App\Livewire\Testing\TeamsPage;
 use App\Livewire\Testing\TestersPage;
@@ -81,11 +82,13 @@ Route::middleware('auth')->group(function () {
         Route::get('campaigns/{campaign}/edit', CampaignForm::class)->whereNumber('campaign')->name('campaigns.edit');
         Route::get('campaigns/{campaign}/sessions/{session}', SessionPage::class)->whereNumber(['campaign', 'session'])->name('sessions.show');
         Route::get('campaigns/{campaign}/sessions/{session}/results', SessionResultsPage::class)->whereNumber(['campaign', 'session'])->name('sessions.results');
+        Route::get('campaigns/{campaign}/sessions/{session}/sheets', SessionSheetsPage::class)->whereNumber(['campaign', 'session'])->name('sessions.sheets');
 
         // Analysis over finalised sessions (Release B, step 4).
         Route::get('campaigns/{campaign}/progression', ProgressionPage::class)->whereNumber('campaign')->name('campaigns.progression');
         Route::get('campaigns/{campaign}/progression/{athlete}', AthleteProgressionPage::class)->whereNumber(['campaign', 'athlete'])->name('campaigns.progression.athlete');
         Route::get('campaigns/{campaign}/sessions/{session}/report.pdf', [TestingReportController::class, 'session'])->whereNumber(['campaign', 'session'])->name('sessions.report');
+        Route::get('campaigns/{campaign}/sessions/{session}/graphs.pdf', [TestingReportController::class, 'sessionGraphs'])->whereNumber(['campaign', 'session'])->name('sessions.graphs');
         Route::get('campaigns/{campaign}/progression/{athlete}/report.pdf', [TestingReportController::class, 'athlete'])->whereNumber(['campaign', 'athlete'])->name('campaigns.progression.athlete.report');
 
         Route::get('teams', TeamsPage::class)->name('teams');
