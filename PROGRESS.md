@@ -1764,10 +1764,37 @@ layouts; and check the migration on the production cluster **at merge time**.
   - only the grid scrolls on a phone;
   - the graphs PDF read page by page.
 
-### At merge
-Take a snapshot, then run the new migration against a throwaway schema on the
-production cluster (method above, "Verified on the production cluster"). Jason
-has approved both.
+### Deployed (2026-12-21, PR #12)
+
+- **Snapshot first:** `before-testing-sheets-merge`
+  (`db-snapshot-a3827f33-fad3-44ae-8186-b42c431713b8`, 94 MB), available at
+  23:19 UTC on 20 Dec, before the merge.
+- **Checked on the production cluster first**, with Jason's go-ahead and
+  Release A's method. In a throwaway schema `hps_sheets_check`, the
+  container's own 25 migrations rebuilt production's schema on
+  **MySQL 8.4.7**. The run was guarded to stop unless the default connection
+  pointed at the scratch schema. Then:
+  - Three synthetic participant rows were added, and the new migration was
+    shipped (sha1 checked) and run: 0.1 s.
+  - `sheet` is `smallint unsigned` and `sheet_position` `tinyint unsigned`,
+    both nullable. The rows were kept, with no sheet set.
+  - The unique index `session_participants_sheet_slot` (session, sheet,
+    position) lets another session reuse sheet 1, column 1, and refuses a
+    duplicate slot in the same session (errno 1062).
+  - Rollback dropped the columns and kept the rows, and the migration
+    re-applied clean.
+  - Cleaned up: the `/tmp` file removed and the schema dropped; the cluster
+    is back to `main`, `renttrack_png` and `hps_staff_app`. Production's own
+    schema was never written to.
+- Merged as PR #12 (merge commit `8fe28f0`) after CI went green on PHP 8.4
+  and 8.5. Deployment `depl-a382809c…` succeeded in **1m20s**.
+- Live:
+  - `session_participants` has both columns; the migration is recorded once
+    and the 10 existing participants are kept, none on a sheet;
+  - `/…/sessions/{s}/sheets` and `/…/graphs.pdf` exist (signed-out visitors
+    go to login).
+- **Not checked yet:** building a sheet and the graphs PDF signed in on
+  production, and both inside the Android app.
 
 ### Tab key direction on sheets (2026-12-22)
 
