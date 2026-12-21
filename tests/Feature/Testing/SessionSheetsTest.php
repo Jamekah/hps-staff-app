@@ -196,6 +196,12 @@ class SessionSheetsTest extends TestCase
             ->assertSee('inputmode="decimal"', false)
             ->assertSee('hps.testing.draft:'.$this->tester->id.':'.$this->session->id.':sheet:1', false)
             ->assertSee("prop: 'sheetEntries'", false)
+            ->assertSee('Tab key moves')
+            ->assertSee('x-data="hpsSheetKeys()"', false)
+            ->assertSee('data-tab-order="across"', false)
+            ->assertSee('data-tab-order="down"', false)
+            ->assertSee('x-on:keydown.tab="tab($event)"', false)
+            ->assertSee('x-on:keydown.enter.prevent="enter($event)"', false)
             ->assertSee('2 athletes are not on a sheet yet.')
             ->assertDontSee('Open');
     }
@@ -310,6 +316,7 @@ class SessionSheetsTest extends TestCase
             ->assertSee('This session is finalised')
             ->assertDontSee('+ New sheet')
             ->assertDontSee('Save sheet 1')
+            ->assertDontSee('Tab key moves')
             ->assertSee('disabled', false);
     }
 

@@ -237,3 +237,69 @@ window.hpsResultDraft = function ({ key, editable, prop = 'entries' }) {
         },
     };
 };
+
+/*
+ * By sheet: which way the keys move through the grid. Enter always goes down the athlete's
+ * column and on to the top of the next athlete's. Tab goes across (the browser's own order)
+ * unless the tester switches it to "Down", when it follows the same column order as Enter
+ * (Shift+Tab goes back). The choice is a device preference, kept under hps.testing.tabOrder
+ * (not a draft, so logging out keeps it).
+ */
+const TAB_ORDER_KEY = 'hps.testing.tabOrder';
+
+window.hpsSheetKeys = function () {
+    return {
+        order: 'across',
+
+        init() {
+            try {
+                this.order = store()?.getItem(TAB_ORDER_KEY) === 'down' ? 'down' : 'across';
+            } catch {
+                // keep "across"
+            }
+        },
+
+        setOrder(order) {
+            this.order = order === 'down' ? 'down' : 'across';
+
+            try {
+                store()?.setItem(TAB_ORDER_KEY, this.order);
+            } catch {
+                // the switch still works for this visit
+            }
+        },
+
+        /** Every editable cell, column by column, top to bottom. */
+        cells() {
+            return [...this.$root.querySelectorAll('input[data-col]:not([disabled])')]
+                .sort((a, b) => (a.dataset.col - b.dataset.col) || (a.dataset.row - b.dataset.row));
+        },
+
+        /** Moves `step` cells along the column order; false at either end. */
+        move(input, step) {
+            const cells = this.cells();
+            const index = cells.indexOf(input);
+            const next = index < 0 ? null : cells[index + step];
+
+            if (!next) {
+                return false;
+            }
+
+            next.focus();
+            next.select();
+
+            return true;
+        },
+
+        enter(event) {
+            this.move(event.target, 1);
+        },
+
+        tab(event) {
+            // Past the last cell (or before the first) Tab leaves the grid as usual, e.g. to Save.
+            if (this.order === 'down' && this.move(event.target, event.shiftKey ? -1 : 1)) {
+                event.preventDefault();
+            }
+        },
+    };
+};
