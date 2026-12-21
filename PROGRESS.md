@@ -1795,3 +1795,28 @@ layouts; and check the migration on the production cluster **at merge time**.
     go to login).
 - **Not checked yet:** building a sheet and the graphs PDF signed in on
   production, and both inside the Android app.
+
+### Tab key direction on sheets (2026-12-22)
+
+Jason asked for a way to make Tab go down the paper's columns, not across.
+
+- A **"Tab key moves: Across · Down"** switch sits above each sheet's grid
+  (testers who can enter results only; not on a finalised session).
+- **Across** (the default) keeps the browser's own order, along each row.
+  **Down** makes Tab follow each athlete's column to the bottom, then the top
+  of the next athlete's. Shift+Tab goes back. Past the last cell, Tab leaves
+  the grid as usual (to Save).
+- Enter always moves in column order. It now also carries on to the next
+  athlete's column; before, it stopped at the bottom.
+- The choice is a per-device preference in `localStorage`
+  (`hps.testing.tabOrder`). It is not a draft, so logging out keeps it.
+  Logic: `window.hpsSheetKeys` in `resources/js/testing-drafts.js`.
+- Checked on the preview with real key presses:
+  - Down: Tab and Shift+Tab, the jump to the next column, and leaving the
+    grid to Save;
+  - Across: native order again;
+  - the choice is kept after a reload and a save;
+  - the switch fits at 380px.
+
+  `SessionSheetsTest` asserts the switch and the key bindings, and that a
+  finalised sheet has no switch.

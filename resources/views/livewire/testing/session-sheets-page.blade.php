@@ -1,8 +1,8 @@
 {{--
     Result entry by paper sheet: athletes across in the paper's column order, every test and
     trial down the side, exactly as the sheet was filled in on the day. Enter moves down a
-    column (one athlete's results); Tab moves across. Wide sheets scroll sideways with the test
-    names pinned. Unsaved entries are kept on the device (testing-drafts.js).
+    column (one athlete's results); Tab moves across, or down with the "Tab key moves" switch.
+    Wide sheets scroll sideways with the test names pinned. Unsaved entries are kept on the device (testing-drafts.js).
 --}}
 @php
     $link = 'inline-flex min-h-11 items-center text-[11px] font-semibold uppercase tracking-label text-ink-700 transition hover:text-ink sm:min-h-0';
@@ -110,15 +110,25 @@
                         @if ($athletes->isEmpty())
                             <p class="p-6 text-center text-sm text-ink-600">Nobody on this sheet now: its athletes were removed from the session. Edit or remove the sheet.</p>
                         @else
-                            {{-- Enter goes down the column, like reading one athlete's results off the paper. --}}
-                            <div class="overflow-x-auto"
-                                x-data="{
-                                    down(event) {
-                                        const input = event.target;
-                                        const next = this.$root.querySelector(`[data-col='${input.dataset.col}'][data-row='${Number(input.dataset.row) + 1}']`);
-                                        if (next) { next.focus(); next.select(); }
-                                    },
-                                }">
+                            {{-- Enter goes down the column, like reading one athlete's results off the paper;
+                                 Tab goes across, or down too with the switch (hpsSheetKeys). --}}
+                            <div x-data="hpsSheetKeys()">
+                            @if ($editable)
+                                <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-ink-200 px-3 py-2 sm:px-4">
+                                    <span id="tab-order-label" class="hps-label">Tab key moves</span>
+                                    <div class="hps-segment" role="radiogroup" aria-labelledby="tab-order-label">
+                                        @foreach (['across' => 'Across', 'down' => 'Down'] as $value => $label)
+                                            <button type="button" role="radio" data-tab-order="{{ $value }}"
+                                                x-on:click="setOrder('{{ $value }}')"
+                                                x-bind:aria-checked="order === '{{ $value }}' ? 'true' : 'false'"
+                                                x-bind:class="order === '{{ $value }}' ? 'bg-ink text-white' : 'bg-white text-ink-700 hover:bg-ink-100'"
+                                                class="flex items-center justify-center border-e border-ink-400 px-4 text-[11px] font-semibold uppercase tracking-label transition last:border-e-0 sm:min-h-8">{{ $label }}</button>
+                                        @endforeach
+                                    </div>
+                                    <span class="text-xs text-ink-700" x-text="order === 'down' ? 'Down each athlete’s column, then on to the next athlete.' : 'Along each row, from athlete to athlete.'">Along each row, from athlete to athlete.</span>
+                                </div>
+                            @endif
+                            <div class="overflow-x-auto">
                                 <table class="w-full border-separate border-spacing-0 text-sm">
                                     <thead>
                                         <tr>
@@ -159,7 +169,8 @@
                                                             <input type="text" inputmode="decimal" autocomplete="off" enterkeyhint="next"
                                                                 wire:model="{{ $name }}"
                                                                 data-col="{{ $column }}" data-row="{{ $row }}"
-                                                                x-on:keydown.enter.prevent="down($event)"
+                                                                x-on:keydown.enter.prevent="enter($event)"
+                                                                x-on:keydown.tab="tab($event)"
                                                                 aria-label="{{ trim($participant->athlete->full_name.', '.$test->name.' '.$sub) }}"
                                                                 @disabled(! $editable)
                                                                 @class([
@@ -202,8 +213,9 @@
                                 </table>
                             </div>
                             <p class="border-t border-ink-200 px-3 py-2 text-xs text-ink-700 sm:px-4">
-                                Enter moves down to the athlete's next result; Tab moves across. Leave a trial blank if it was not done; 0 counts as a result. Up to 3 decimal places.
+                                Enter moves down to the athlete's next result, then on to the next athlete; Tab moves across, or down with the switch. Leave a trial blank if it was not done; 0 counts as a result. Up to 3 decimal places.
                             </p>
+                            </div>
                         @endif
                     </div>
 
