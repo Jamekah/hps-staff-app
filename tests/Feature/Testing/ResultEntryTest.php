@@ -5,10 +5,12 @@ namespace Tests\Feature\Testing;
 use App\Actions\Results\RecordResults;
 use App\Actions\Sessions\SetSessionStatus;
 use App\Livewire\Testing\SessionResultsPage;
+use App\Models\Athlete;
 use App\Models\AthleteSessionResult;
 use App\Models\Team;
-use App\Models\TestResult;
+use App\Models\TestDefinition;
 use App\Models\TestingSession;
+use App\Models\TestResult;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
@@ -29,7 +31,7 @@ class ResultEntryTest extends TestCase
 
     private TestingSession $session;
 
-    /** @var array<string, \App\Models\Athlete> */
+    /** @var array<string, Athlete> */
     private array $athletes;
 
     protected function setUp(): void
@@ -170,7 +172,7 @@ class ResultEntryTest extends TestCase
         }
 
         try {
-            $record->saveTest($this->tester, $this->session, \App\Models\TestDefinition::query()->where('key', 'sprint_10m')->sole(), [$this->pid('Holly Kila') => ['N' => ['1.9']]]);
+            $record->saveTest($this->tester, $this->session, TestDefinition::query()->where('key', 'sprint_10m')->sole(), [$this->pid('Holly Kila') => ['N' => ['1.9']]]);
             $this->fail('Saved a test that is not in the battery.');
         } catch (ValidationException $exception) {
             $this->assertStringContainsString('not in this campaign', $exception->errors()['results'][0]);
@@ -241,5 +243,99 @@ class ResultEntryTest extends TestCase
             ->call('save')
             ->assertDispatched('results-saved', fn (string $event, array $params) => $params['testId'] === $this->testId('sit_and_reach')
                 && $params['entries'][$holly]['N'][0] === '35');
+    }
+
+    /** The stored trials of an athlete's sit & reach. */
+    private function trials(string $name): ?array
+    {
+        $result = $this->overall($name);
+
+        return $result === null ? null : TestResult::query()->where('athlete_session_result_id', $result->id)
+            ->where('test_definition_id', $this->testId('sit_and_reach'))->first()?->sides[0]['trials'];
+    }
+
+    public function test_two_testers_on_the_same_test_never_erase_each_others_athletes(): void
+    {
+        [$holly, $grace] = [$this->pid('Holly Kila'), $this->pid('Grace Wari')];
+        $a = $this->page();
+        $b = $this->page(); // opened before A saves
+
+        $a->set("entries.{$holly}.N.0", '35')->call('save')->assertHasNoErrors();
+        $b->set("entries.{$grace}.N.0", '30')->call('save')
+            ->assertHasNoErrors()
+            ->assertSee('1 athlete’s results saved and graded.')
+            ->assertSet("entries.{$holly}.N.0", '35'); // A's result now shows on B's page
+
+        $this->assertSame('35', $this->trials('Holly Kila')[0]);
+        $this->assertSame('30', $this->trials('Grace Wari')[0]);
+    }
+
+    public function test_two_testers_can_fill_different_trials_of_one_athlete(): void
+    {
+        $holly = $this->pid('Holly Kila');
+        $a = $this->page();
+        $b = $this->page();
+
+        $a->set("entries.{$holly}.N.0", '33')->call('save');
+        $b->set("entries.{$holly}.N.1", '35')->call('save')->assertHasNoErrors();
+
+        $this->assertSame(['33', '35', null], $this->trials('Holly Kila'));
+    }
+
+    public function test_the_same_value_changed_by_two_testers_is_kept_flagged_and_replaced_only_on_a_second_save(): void
+    {
+        [$holly, $grace] = [$this->pid('Holly Kila'), $this->pid('Grace Wari')];
+        $a = $this->page();
+        $b = $this->page();
+
+        $a->set("entries.{$holly}.N.0", '35')->call('save');
+        $b->set("entries.{$holly}.N.0", '20')->set("entries.{$grace}.N.0", '30')->call('save')
+            ->assertHasErrors(["entries.{$holly}.N.0", 'results'])
+            ->assertSee('Already saved: 35')
+            ->assertSee('Holly Kila (Trial 1)')
+            ->assertSee('1 athlete’s results saved and graded.')
+            ->assertSet("entries.{$holly}.N.0", '20')  // still on screen
+            ->assertSet("loaded.{$holly}.N.0", '35')
+            ->assertDispatched('results-saved', fn (string $event, array $params) => $params['entries'][$holly]['N'][0] === '35' && $params['current'][$holly]['N'][0] === '20');
+
+        $this->assertSame('35', $this->trials('Holly Kila')[0], 'A’s value is kept');
+        $this->assertSame('30', $this->trials('Grace Wari')[0], 'the rest of B’s save went through');
+
+        $b->call('save')->assertHasNoErrors();
+        $this->assertSame('20', $this->trials('Holly Kila')[0], 'saving again replaces it');
+    }
+
+    public function test_both_testers_typing_the_same_value_is_not_a_conflict(): void
+    {
+        $holly = $this->pid('Holly Kila');
+        $a = $this->page();
+        $b = $this->page();
+
+        $a->set("entries.{$holly}.N.0", '35')->call('save');
+        $b->set("entries.{$holly}.N.0", '35')->call('save')->assertHasNoErrors();
+
+        $this->assertSame('35', $this->trials('Holly Kila')[0]);
+    }
+
+    public function test_a_page_with_nothing_changed_writes_nothing(): void
+    {
+        $holly = $this->pid('Holly Kila');
+        $b = $this->page();
+        $this->page()->set("entries.{$holly}.N.0", '35')->call('save');
+        $before = $this->overall('Holly Kila')->updated_at;
+
+        $this->travel(5)->minutes();
+        $b->call('save')->assertHasNoErrors()->assertSee('Nothing new to save for this test.');
+
+        $this->assertSame('35', $this->trials('Holly Kila')[0]);
+        $this->assertTrue($before->equalTo($this->overall('Holly Kila')->updated_at));
+    }
+
+    public function test_the_guide_is_offered_while_results_can_be_entered(): void
+    {
+        $this->page()->assertSee('How to use By test')->assertSee('Using By test')->assertSee('hps.testing.byTestGuide:'.$this->tester->id);
+
+        app(SetSessionStatus::class)->finalise($this->tester, $this->session);
+        $this->page()->assertDontSee('How to use By test');
     }
 }
