@@ -194,12 +194,15 @@ window.hpsResultDraft = function ({ key, editable, prop = 'entries' }) {
             this.record(this.$wire[prop]);
         },
 
-        /** The server saved and re-graded this station. */
+        /**
+         * The server saved and re-graded this station. `entries` is what is stored now; `current`
+         * (by test only) is what is on screen, which differs where another tester's value was
+         * kept: those stay unsaved, and in the draft.
+         */
         saved(detail) {
             this.baseline = clone(detail?.entries ?? this.$wire[prop]);
             this.offer = null;
-            this.unsaved = 0;
-            this.remove();
+            this.record(detail?.current ?? this.baseline);
         },
 
         merge(older, newer) {
@@ -300,6 +303,48 @@ window.hpsSheetKeys = function () {
             if (this.order === 'down' && this.move(event.target, event.shiftKey ? -1 : 1)) {
                 event.preventDefault();
             }
+        },
+    };
+};
+
+/*
+ * By test: the "Using By test" guide. Opens by itself the first time a tester uses the page on
+ * this device, then only from its button. Kept under hps.testing.byTestGuide:{user}; not a draft,
+ * so logging out keeps it. Without localStorage it simply opens on each visit.
+ */
+window.hpsByTestGuide = function ({ key }) {
+    return {
+        open: false,
+
+        init() {
+            let seen = false;
+
+            try {
+                seen = store()?.getItem(key) === '1';
+            } catch {
+                // treat as not seen
+            }
+
+            if (!seen) {
+                this.show();
+            }
+        },
+
+        show() {
+            this.open = true;
+            this.$nextTick(() => this.$refs.ok.focus());
+        },
+
+        close() {
+            this.open = false;
+
+            try {
+                store()?.setItem(key, '1');
+            } catch {
+                // it opens again next time
+            }
+
+            this.$nextTick(() => this.$refs.trigger.focus({ preventScroll: true }));
         },
     };
 };
