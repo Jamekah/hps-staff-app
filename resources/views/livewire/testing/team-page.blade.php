@@ -8,10 +8,7 @@
     <div class="mx-auto max-w-7xl space-y-4 px-3 sm:px-6 lg:px-8">
 
         <div>
-            <a href="{{ route('testing.teams') }}" wire:navigate
-                class="inline-flex min-h-11 items-center text-[11px] font-semibold uppercase tracking-label text-ink-700 transition hover:text-ink sm:min-h-0">
-                ← Teams
-            </a>
+            <x-back-link :href="route('testing.teams')">Teams</x-back-link>
             <div class="mt-1 flex flex-wrap items-center justify-between gap-3">
                 <div class="min-w-0">
                     <h2 class="truncate text-xl font-bold tracking-tight text-ink sm:text-2xl">{{ $team->name }}</h2>

@@ -87,6 +87,22 @@ export default {
                     muted: '#8a7859',
                 },
 
+                // Testing progression badges only (x-testing.delta), at Jason's
+                // request (2026-12-28): light green = better than last time,
+                // light orange = worse. Always with the arrow, the sign and the
+                // word, so the colour is never the only signal. Kept a clear
+                // orange, apart from Availability's amber/ochre.
+                gain: {
+                    tint: '#dcf5e3',
+                    line: '#7cc492',
+                    ink: '#1d5c33',
+                },
+                loss: {
+                    tint: '#ffe6d5',
+                    line: '#f2a26d',
+                    ink: '#8c3a0b',
+                },
+
                 // SM Clinic — plum, deliberately apart from both the calendar's
                 // ink/red and the gym's blue/green so no colour means two things.
                 clinic: {

@@ -11,10 +11,7 @@
     <div class="mx-auto max-w-7xl space-y-4 px-3 sm:px-6 lg:px-8">
 
         <div>
-            <a href="{{ $campaign ? route('testing.campaigns.show', $campaign) : route('testing.campaigns') }}" wire:navigate
-                class="inline-flex min-h-11 items-center text-[11px] font-semibold uppercase tracking-label text-ink-700 transition hover:text-ink sm:min-h-0">
-                ← {{ $campaign ? $campaign->name : 'Campaigns' }}
-            </a>
+            <x-back-link :href="$campaign ? route('testing.campaigns.show', $campaign) : route('testing.campaigns')">{{ $campaign ? $campaign->name : 'Campaigns' }}</x-back-link>
             <h2 class="mt-1 text-xl font-bold tracking-tight text-ink sm:text-2xl">{{ $campaign ? 'Edit campaign' : 'New campaign' }}</h2>
         </div>
 

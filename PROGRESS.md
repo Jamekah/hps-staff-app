@@ -1820,3 +1820,46 @@ Jason asked for a way to make Tab go down the paper's columns, not across.
 
   `SessionSheetsTest` asserts the switch and the key bindings, and that a
   finalised sheet has no switch.
+
+---
+
+## Testing UI touches (2026-12-28)
+
+Three changes Jason asked for after using the app.
+
+- **Back links are easy to spot.** All 11 back links on Testing pages ("←
+  Campaigns", "← Week 6 sheets" …) now use one component,
+  `resources/views/components/back-link.blade.php`. It has bold ink text and an
+  18px drawn arrow with a 3px stroke that nudges left on hover; before, it was
+  grey 11px text with a "←" character. It is still a 44px tap target on phones,
+  and long names are cut off rather than wrapping. `TestingUiTest` fails if a
+  Testing view types the arrow by hand again.
+- **Progression badges are coloured.** Light green means better than the
+  athlete's previous result (▲) and light orange means worse (▼): the new
+  `gain` / `loss` colours in `tailwind.config.js`. ▲ always means an
+  improvement, because the change is measured in score or Total %, so for
+  tests where lower is better a faster time still shows green. The arrow, sign
+  and word stay, so the colour is never the only signal. No change and
+  Baseline stay neutral. This is a deliberate exception to "Testing has no
+  module colour"; the orange is kept clearly apart from Availability's amber.
+  The PDFs are unchanged.
+- **Tab scrolls the page on result entry.** The sticky Save bar covered the
+  bottom of the screen, so a box reached by Tab counted as "on screen" behind
+  the bar and the page never scrolled. Both save bars are now marked
+  `data-save-bar`, and `html:has([data-save-bar])` gets 6rem of bottom scroll
+  padding. The browser's own focus scrolling then stops above the bar, for
+  Tab, Enter, Shift+Tab and both Tab directions. On a sheet, the scroller also
+  has left scroll padding the width of the pinned test column.
+
+### Verified
+- Full suite: 638 passed (634 + 4 in the new `TestingUiTest`). This branch
+  doesn't include PR #15.
+- Preview, in a 600px-tall window, with real Tab presses:
+  - By sheet (Down) through John's whole column, and By test from the first to
+    the last athlete: each box ended up above the bar.
+  - With the padding switched off, the same keys left the box under the bar
+    (Jason's problem); with it back on, the box stayed in view.
+- Badges: green on the progression page. The preview has no drop, so the
+  orange was checked by giving one badge the "worse" classes in the browser.
+- Back link: checked at desktop and at 380px, with no sideways scroll.
+

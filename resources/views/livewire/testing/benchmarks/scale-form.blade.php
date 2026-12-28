@@ -12,7 +12,7 @@
     <div class="mx-auto max-w-3xl space-y-4 px-3 sm:px-6 lg:px-8">
 
         <div>
-            <a href="{{ route('testing.benchmarks.scales') }}" wire:navigate class="{{ $link }}">← All scales</a>
+            <x-back-link :href="route('testing.benchmarks.scales')">All scales</x-back-link>
             <h2 class="mt-1 break-words text-xl font-bold tracking-tight text-ink sm:text-2xl">{{ $scaleId ? $name : 'New scale' }}</h2>
             @if ($isSystem)
                 <p class="text-sm text-ink-600">A built-in scale: its type is fixed, and it can be switched off but not deleted.</p>

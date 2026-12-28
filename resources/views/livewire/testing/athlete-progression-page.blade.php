@@ -6,7 +6,6 @@
 @use('App\Reports\ReportFormat')
 @use('App\Testing\Progression')
 @php
-    $link = 'inline-flex min-h-11 items-center text-[11px] font-semibold uppercase tracking-label text-ink-700 transition hover:text-ink sm:min-h-0';
     $sides = ['N' => '', 'L' => 'Left', 'R' => 'Right'];
 @endphp
 
@@ -14,7 +13,7 @@
     <div class="mx-auto max-w-7xl space-y-4 px-3 sm:px-6 lg:px-8">
 
         <div>
-            <a href="{{ route('testing.campaigns.progression', $campaign) }}" wire:navigate class="{{ $link }}">← Progression</a>
+            <x-back-link :href="route('testing.campaigns.progression', $campaign)">Progression</x-back-link>
             <div class="mt-1 flex flex-wrap items-start justify-between gap-3">
                 <div class="min-w-0">
                     <h2 class="break-words text-xl font-bold tracking-tight text-ink sm:text-2xl">{{ $athlete->full_name }}</h2>
