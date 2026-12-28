@@ -203,6 +203,9 @@ class SessionSheetsTest extends TestCase
             ->assertSee('x-on:keydown.tab="tab($event)"', false)
             ->assertSee('x-on:keydown.enter.prevent="enter($event)"', false)
             ->assertSee('2 athletes are not on a sheet yet.')
+            // Room for the Save bar and the pinned test column when Tab scrolls the page.
+            ->assertSee('data-save-bar', false)
+            ->assertSee('overflow-x-auto scroll-pl-36 sm:scroll-pl-52', false)
             ->assertDontSee('Open');
     }
 

@@ -16,7 +16,7 @@
     <div class="mx-auto max-w-7xl space-y-4 px-3 sm:px-6 lg:px-8">
 
         <div>
-            <a href="{{ route('testing.sessions.show', ['campaign' => $campaign->id, 'session' => $session->id]) }}" wire:navigate class="{{ $link }}">← {{ $session->title }}</a>
+            <x-back-link :href="route('testing.sessions.show', ['campaign' => $campaign->id, 'session' => $session->id])">{{ $session->title }}</x-back-link>
             <h2 class="mt-1 text-xl font-bold tracking-tight text-ink sm:text-2xl">{{ $editable ? 'Enter results' : 'Results' }}</h2>
             <p class="text-sm text-ink-600">{{ $session->session_date->format('D j M Y') }} · {{ $campaign->team->name }}</p>
         </div>
@@ -128,7 +128,7 @@
                                     <span class="text-xs text-ink-700" x-text="order === 'down' ? 'Down each athlete’s column, then on to the next athlete.' : 'Along each row, from athlete to athlete.'">Along each row, from athlete to athlete.</span>
                                 </div>
                             @endif
-                            <div class="overflow-x-auto">
+                            <div class="overflow-x-auto scroll-pl-36 sm:scroll-pl-52">
                                 <table class="w-full border-separate border-spacing-0 text-sm">
                                     <thead>
                                         <tr>
@@ -221,7 +221,7 @@
 
                     @if ($editable && $athletes->isNotEmpty())
                         {{-- Stays on screen while scrolling down the sheet --}}
-                        <div class="sticky bottom-0 z-20 -mx-3 flex items-center justify-between gap-3 border-t border-ink-400 bg-paper/95 px-3 py-3 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
+                        <div data-save-bar class="sticky bottom-0 z-20 -mx-3 flex items-center justify-between gap-3 border-t border-ink-400 bg-paper/95 px-3 py-3 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
                             <div class="min-w-0 text-xs font-semibold">
                                 <span wire:offline class="block text-accent-700">Offline. Your entries are kept on this device.</span>
                                 <span x-show="unsaved > 0" x-cloak class="block text-accent-700">

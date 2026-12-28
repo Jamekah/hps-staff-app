@@ -13,6 +13,15 @@
         @apply font-bold tracking-tight leading-tight;
     }
 
+    /*
+     * Result entry keeps a Save bar stuck to the bottom of the screen. Without room for it, Tab
+     * (or Enter) moves to a box the browser thinks is on screen but the bar covers, and the page
+     * never scrolls. Scroll padding makes focus scrolling stop above the bar.
+     */
+    html:has([data-save-bar]) {
+        scroll-padding-bottom: 6rem;
+    }
+
     /* Alpine cloaks un-initialised elements; without this they flash on load. */
     [x-cloak] {
         display: none !important;

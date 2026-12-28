@@ -3,15 +3,11 @@
     each cell Total % and the change since that athlete's previous result. Phones scroll the table
     sideways inside its panel; the athlete column stays put.
 --}}
-@php
-    $link = 'inline-flex min-h-11 items-center text-[11px] font-semibold uppercase tracking-label text-ink-700 transition hover:text-ink sm:min-h-0';
-@endphp
-
 <div class="py-4 sm:py-6">
     <div class="mx-auto max-w-7xl space-y-4 px-3 sm:px-6 lg:px-8">
 
         <div>
-            <a href="{{ route('testing.campaigns.show', $campaign) }}" wire:navigate class="{{ $link }}">← {{ $campaign->name }}</a>
+            <x-back-link :href="route('testing.campaigns.show', $campaign)">{{ $campaign->name }}</x-back-link>
             <h2 class="mt-1 text-xl font-bold tracking-tight text-ink sm:text-2xl">Progression</h2>
             <p class="text-sm text-ink-600">{{ $campaign->team->name }} · finalised sessions only</p>
         </div>

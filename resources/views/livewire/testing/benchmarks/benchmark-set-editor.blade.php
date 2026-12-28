@@ -4,7 +4,6 @@
 --}}
 @php
     $field = 'block w-full rounded-lg border border-ink-400 bg-surface px-2.5 py-2 text-sm tabular-nums text-ink caret-accent placeholder:text-ink-500 focus:border-ink focus:ring-0';
-    $link = 'inline-flex min-h-11 items-center text-[11px] font-semibold uppercase tracking-label text-ink-700 transition hover:text-ink sm:min-h-0';
     $colours = app(\App\Charts\TestingCharts::class);
     $range = fn (?string $lo, ?string $hi) => match (true) {
         $lo === null && $hi === null => 'any result',
@@ -18,7 +17,7 @@
     <div class="mx-auto max-w-7xl space-y-4 px-3 sm:px-6 lg:px-8">
 
         <div>
-            <a href="{{ route('testing.benchmarks') }}" wire:navigate class="{{ $link }}">← All benchmarks</a>
+            <x-back-link :href="route('testing.benchmarks')">All benchmarks</x-back-link>
             <h2 class="mt-1 break-words text-xl font-bold tracking-tight text-ink sm:text-2xl">{{ $test->name }} · {{ $cohort->label() }}</h2>
             <p class="text-sm text-ink-600">
                 {{ $test->unit }} · {{ $test->direction->label() }} · {{ $test->gradingScale->name }} ·

@@ -18,7 +18,7 @@
     <div class="mx-auto max-w-7xl space-y-4 px-3 sm:px-6 lg:px-8">
 
         <div>
-            <a href="{{ route('testing.campaigns.show', $campaign) }}" wire:navigate class="{{ $link }}">← {{ $campaign->name }}</a>
+            <x-back-link :href="route('testing.campaigns.show', $campaign)">{{ $campaign->name }}</x-back-link>
             <div class="mt-1 flex flex-wrap items-start justify-between gap-3">
                 <div class="min-w-0">
                     <h2 class="break-words text-xl font-bold tracking-tight text-ink sm:text-2xl">{{ $session->title }}</h2>

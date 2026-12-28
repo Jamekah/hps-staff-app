@@ -4,7 +4,6 @@
     on the device (resources/js/testing-drafts.js) and offered back after a reload.
 --}}
 @php
-    $link = 'inline-flex min-h-11 items-center text-[11px] font-semibold uppercase tracking-label text-ink-700 transition hover:text-ink sm:min-h-0';
     $stepper = 'inline-flex h-11 shrink-0 items-center justify-center rounded-lg border border-ink-400 bg-white px-3 text-xs font-semibold uppercase tracking-label text-ink transition hover:bg-ink-100 disabled:opacity-30 sm:h-9';
     $cols = count($layout->fields) >= 3 ? 'grid-cols-3' : (count($layout->fields) === 2 ? 'grid-cols-2' : 'grid-cols-1 max-w-[9rem]');
     $outcome = function (array $side) use ($test) {
@@ -21,7 +20,7 @@
     <div class="mx-auto max-w-4xl space-y-4 px-3 sm:px-6 lg:px-8">
 
         <div>
-            <a href="{{ route('testing.sessions.show', ['campaign' => $campaign->id, 'session' => $session->id]) }}" wire:navigate class="{{ $link }}">← {{ $session->title }}</a>
+            <x-back-link :href="route('testing.sessions.show', ['campaign' => $campaign->id, 'session' => $session->id])">{{ $session->title }}</x-back-link>
             <h2 class="mt-1 text-xl font-bold tracking-tight text-ink sm:text-2xl">{{ $editable ? 'Enter results' : 'Results' }}</h2>
             <p class="text-sm text-ink-600">{{ $session->session_date->format('D j M Y') }} · {{ $campaign->team->name }}</p>
         </div>
@@ -146,7 +145,7 @@
 
             @if ($editable && $participants->isNotEmpty())
                 {{-- Stays on screen while scrolling through athletes --}}
-                <div class="sticky bottom-0 z-10 -mx-3 flex items-center justify-between gap-3 border-t border-ink-400 bg-paper/95 px-3 py-3 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
+                <div data-save-bar class="sticky bottom-0 z-10 -mx-3 flex items-center justify-between gap-3 border-t border-ink-400 bg-paper/95 px-3 py-3 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
                     <div class="min-w-0 text-xs font-semibold">
                         <span wire:offline class="block text-accent-700">Offline. Your entries are kept on this device.</span>
                         <span x-show="unsaved > 0" x-cloak class="block text-accent-700">
