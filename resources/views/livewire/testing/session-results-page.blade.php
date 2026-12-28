@@ -26,7 +26,13 @@
             <p class="text-sm text-ink-600">{{ $session->session_date->format('D j M Y') }} · {{ $campaign->team->name }}</p>
         </div>
 
-        @include('livewire.testing.partials.results-tabs', ['current' => 'test'])
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            @include('livewire.testing.partials.results-tabs', ['current' => 'test'])
+            @if ($editable)
+                <x-testing.by-test-guide :guide-key="'hps.testing.byTestGuide:'.auth()->id()"
+                    :sheets-url="route('testing.sessions.sheets', ['campaign' => $campaign->id, 'session' => $session->id])" />
+            @endif
+        </div>
 
         @if ($session->isFinalised())
             <div class="rounded-lg border-s-4 border-ink bg-ink-100 px-4 py-3 text-sm text-ink-800">

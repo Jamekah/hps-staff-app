@@ -87,6 +87,87 @@ class RecordResults
     }
 
     /**
+     * One battery test, from a page that may be out of date: several testers can have the same
+     * test open. Only the values this tester changed ($entries against $loaded, what their page
+     * was given) are written, on top of what is stored NOW, so nobody's save undoes another's.
+     *
+     * A value someone else changed meanwhile to something different is a conflict: it is left as
+     * stored and reported, never overwritten. Everything else is still saved. Invalid values
+     * refuse the whole save, as in saveTest().
+     *
+     * @param  array<array-key, mixed>  $entries  participant id → side → field → value, as on screen
+     * @param  array<array-key, mixed>  $loaded  the same shape, as the page was given it
+     * @return array{saved: int, conflicts: array<int, array<string, array<int|string, string>>>} conflicts hold the stored value that was kept
+     *
+     * @throws AuthorizationException
+     * @throws ValidationException errors keyed "entries.{participantId}.{side}.{field}"
+     */
+    public function saveTestChanges(User $user, TestingSession $session, TestDefinition $test, array $entries, array $loaded): array
+    {
+        Gate::forUser($user)->authorize('update', $session);
+
+        return DB::transaction(function () use ($user, $session, $test, $entries, $loaded): array {
+            // The lock makes "what is stored now" true until this save commits.
+            $session = TestingSession::query()->lockForUpdate()->findOrFail($session->id);
+            $layout = TrialLayout::for($test);
+            $participants = SessionParticipant::query()->where('testing_session_id', $session->id)->get()->keyBy('id');
+
+            $text = fn (mixed $value): string => is_scalar($value) ? trim((string) $value) : '';
+            $write = [];
+            $conflicts = [];
+
+            foreach ($loaded as $participantId => $sides) {
+                $participantId = (int) $participantId;
+                $changed = [];
+
+                foreach ($layout->sides as $side) {
+                    foreach ($layout->fields as $field) {
+                        $before = $text($sides[$side][$field] ?? null);
+                        $typed = $entries[$participantId][$side][$field] ?? '';
+
+                        if (! is_scalar($typed) || $text($typed) !== $before) {
+                            $changed[$side][$field] = [$typed, $before];
+                        }
+                    }
+                }
+
+                if ($changed === []) {
+                    continue;
+                }
+
+                $participant = $participants->get($participantId);
+                $stored = $participant === null ? [] : ($this->grader->storedRaw($participant)[$test->id] ?? []);
+                $merged = array_replace_recursive($layout->blank(), $stored);
+                $dirty = false;
+
+                foreach ($changed as $side => $fields) {
+                    foreach ($fields as $field => [$typed, $before]) {
+                        $now = $text($stored[$side][$field] ?? null);
+
+                        if ($now !== $before && $now !== $text($typed)) {
+                            $conflicts[$participantId][$side][$field] = $now;
+
+                            continue;
+                        }
+
+                        $merged[$side][$field] = $typed;
+                        $dirty = true;
+                    }
+                }
+
+                if ($dirty) {
+                    $write[$participantId] = $merged;
+                }
+            }
+
+            // Also refuses a finalised session, a test outside the battery and removed athletes.
+            $saved = $this->saveTest($user, $session, $test, $write);
+
+            return ['saved' => $saved, 'conflicts' => $conflicts];
+        });
+    }
+
+    /**
      * A paper sheet at once: several athletes, several tests. Each athlete is re-graded once,
      * with every test they have, so tests not on the form keep their stored values.
      *

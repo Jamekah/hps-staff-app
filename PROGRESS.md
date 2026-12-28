@@ -16,7 +16,10 @@ Spec: `../CLAUDE.md` (build specification). Repo: https://github.com/Jamekah/hps
 | 6. Staff Availability | Leave records, roster-only staff, leave in the conflict engine | ✅ Live in production |
 | 6.1 Leave stats & allowances | Annual/sick allowances, stats panel, clinic services on deploy | ✅ Live in production |
 | Continuous integration | GitHub Actions runs the suite on PHP 8.4 and 8.5 for every PR | ✅ Live on `main` |
-| 7. Testing — Release A (steps 1–3) | Engine, adult benchmarks, schema, gates; testers, teams, athletes; campaigns, sessions, result entry | 🟡 Built on `phase-7a-testing`, not merged |
+| 7. Testing — Release A (steps 1–3) | Engine, adult benchmarks, schema, gates; testers, teams, athletes; campaigns, sessions, result entry | ✅ Live in production (PR #9, 2026-12-17) |
+| 7. Testing — Release B (steps 4–5) | Progression, graphs, PDF reports; the owner's benchmark editor | ✅ Live in production (PR #10, 2026-12-17) |
+| Testing feedback | By sheet entry, form-error pop-up, graphs PDF, Tab direction switch | ✅ Live in production (PRs #12, #14) |
+| 7.1 By test fix | By test saves only changed values; conflicts kept and flagged; "Using By test" guide | 🟡 Built on `phase-7.1-by-test-fix`, PR open, not merged |
 
 **Everything below is verified working in production as of 2026-07-18.** Cloud
 infrastructure configured by Jason: MySQL, object-storage bucket, queue worker,
@@ -1820,3 +1823,84 @@ Jason asked for a way to make Tab go down the paper's columns, not across.
 
   `SessionSheetsTest` asserts the switch and the key bindings, and that a
   finalised sheet has no switch.
+
+---
+
+## Phase 7.1 — By test fix and guide (2026-12-27)
+
+Brief: `../PHASE-7.1-BRIEF.md`. The code came ready as `../PHASE-7.1-FIX.patch`
+and applied cleanly to `main` at `323b87e`. The only change made here was Pint
+tidying the imports in the new tests.
+
+### The bug (live since 17 Dec 2026)
+**By test** sent every athlete on the page to `RecordResults::saveTest()`,
+blanks included. Two testers with the same test open: A saves five athletes,
+then B, whose page still shows them blank, saves five others, and **A's five
+are erased** with no warning. By sheet already sent only what changed.
+
+### What changed
+- `RecordResults::saveTestChanges()` compares, per trial and per side, the
+  values on screen with what the page loaded, and both with what is stored now
+  (under the session row lock). Only changed boxes are written, through the
+  unchanged `saveTest()`, which still validates everything and refuses a
+  finalised session, an unknown test and removed athletes.
+- If another tester has since saved a **different** value in the same box,
+  theirs is kept and the rest of the save goes through. The form pop-up names
+  the athlete and trial, "Already saved: 35" shows under the box, and the typed
+  value stays on screen, counted as unsaved and kept in the draft. **A second
+  Save replaces it**; typing their value keeps theirs. The same value typed by
+  both is not a conflict.
+- Saving with nothing changed writes nothing: "Nothing new to save for this
+  test."
+- `SessionResultsPage` keeps `#[Locked] $loaded`. The `results-saved` event
+  now carries `current` (what is on screen) as well as `entries` (what is
+  stored), so `saved()` keeps conflicting values in the draft. By sheet sends
+  no `current`, so its draft is still cleared.
+- **"Using By test" guide** (`x-testing.by-test-guide`, `hpsByTestGuide`):
+  - It opens by itself the first time each tester uses By test on a device,
+    and after that from "How to use By test" beside the tabs.
+  - It closes with Got it, Escape or a tap outside, and links to By sheet.
+  - It is hidden on a finalised session.
+  - `localStorage` key: `hps.testing.byTestGuide:{user}`.
+
+No migration, no new package, no APK rebuild.
+
+### Verified
+- Full suite: **640 passed** (634 + 6 new in `ResultEntryTest`).
+- Preview, with two signed-in testers in two tabs (one on `127.0.0.1`, one on
+  `localhost`, so each has its own cookies). Both pages were open before either
+  saved:
+  - **Different athletes:** A saved Kila Morea, then B saved the other Peter
+    Morea. Both were kept, and B's page then showed A's value.
+  - **Same box, different values:** A saved Holly's Trial 2 as 30, then B saved
+    33. The pop-up named Holly (Trial 2), "Already saved: 30" showed under the
+    box, 30 stayed stored and graded, and B's 33 stayed as "Unsaved changes (1)".
+  - **Reload with the conflict unsaved:** the draft was offered back. B restored
+    it and saved again, which replaced the value with 33 and cleared the draft.
+  - **Typing the other tester's value:** this kept it, with no conflict, and
+    saving again said "Nothing new to save for this test."
+  - **In the database:** Holly's trials were 28 · 33 · 25, entered by both
+    testers. Kila's 40 and Peter's 22 were also kept.
+  - **By sheet:** it still saves and clears its draft.
+  - **Guide:** it opened once for each tester, stayed closed after a reload,
+    reopened from its button with focus on Got it, and closed with Escape and
+    with a tap outside. At 380px it fits, with no sideways scroll. It is absent
+    on a finalised session.
+- **Not checked:** MySQL (no schema change; the queries are the same kinds
+  `saveTest()` already runs there) and the Android app.
+
+### After deploying
+- Two people repeat the different-athletes check on real phones, in a clearly
+  named **practice campaign**. Campaigns and sessions can't be deleted.
+- This fix can't bring back results that were already erased. If two people
+  have shared a test on By test since 17 Dec 2026, compare that session with
+  the paper sheets.
+
+### Still open (out of scope)
+- The full PDF report's memory use. Jason's decision on 27 Dec 2026: sessions
+  will be at most about 100 athletes × 8 tests. That size took about 5 s and
+  190 MB of the 512 MB limit. Revisit at 150 × 18.
+- Two smaller overlaps remain. Both need two people entering the same
+  athlete's same test:
+  - two testers changing the same athlete and test on By sheet;
+  - restoring an old draft over a value someone has saved since.
